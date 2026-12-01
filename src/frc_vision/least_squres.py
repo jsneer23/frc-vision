@@ -123,7 +123,7 @@ def intersect_sides(lines: NDArray[float64]) -> NDArray[float64]:
 def main() -> None:
     import matplotlib.pyplot as plt
 
-    from frc_vision.edges import edge_profiles, find_crossings
+    from frc_vision.edge_profiles import edge_profiles, find_crossings
     from frc_vision.geometry import S
     from frc_vision.homography import make_H, project_all
     from frc_vision.render import add_noise, compose_frame, render_tag

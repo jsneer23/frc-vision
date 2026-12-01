@@ -141,7 +141,7 @@ def compose_frame(
 
 def main() -> None:
     cells = generate_tag(7)
-    H_true = make_H(45, 5, 3)
+    H_true = make_H(roll_deg=0, pitch_deg=0, yaw_deg=35, t=np.array([0, 0, 0.5]))
     patch = render_tag(H_true, cells, F=16)
     frame = compose_frame([patch])
     noisy = add_noise(frame, sigma=1.0, rng=np.random.default_rng())
