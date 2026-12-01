@@ -1,32 +1,30 @@
 import numpy as np
 from matplotlib import pyplot as plt
-from numpy import bool_, float64
+from numpy import float64, int_
 from numpy.typing import NDArray
 
-from frc_vision.geometry import LATTICE, OUTER_CORNER_MASK
+from frc_vision.geometry import LATTICE, OUTER_CORNER_IDX, TAG_CORNERS_M
 from frc_vision.homography import dlt, make_H, project_all
 from frc_vision.tag import tag_corner_matrix
 
 # true corners
-outer_corners: NDArray[float64] = LATTICE[OUTER_CORNER_MASK]
 H_true = make_H(30, 5, 1)
-true = project_all(H_true, outer_corners)
+true = project_all(H_true, TAG_CORNERS_M)
 
 
-def corner_rmse(mask: NDArray[bool_], T: int = 1000) -> float:
-    mask = mask.ravel()
-    tag_pts = LATTICE[mask]
+def corner_rmse(idx: NDArray[np.intp], T: int = 1000) -> float:
+    tag_pts = LATTICE[idx]
 
     # generate the same random noise for every tag
     rng = np.random.default_rng(2791)
-    noise = rng.normal(0.0, 0.1, size=(T, 81, 2))[:, mask, :]
+    noise = rng.normal(0.0, 0.1, size=(T, 81, 2))[:, idx, :]
     noisy_img = project_all(H_true, tag_pts) + noise
 
     errors = []
     for img in noisy_img:
         H_est = dlt(tag_pts, img)
 
-        est = project_all(H_est, outer_corners)
+        est = project_all(H_est, TAG_CORNERS_M)
 
         d2 = ((est - true) ** 2).sum(axis=1)
         rmse = np.sqrt(d2.mean())
@@ -36,13 +34,13 @@ def corner_rmse(mask: NDArray[bool_], T: int = 1000) -> float:
     return float(np.sqrt(np.mean(np.square(errors))))
 
 
-def sweep_tags(tag_ids: list[int], T: int = 1000) -> tuple[NDArray[np.int_], NDArray[float64]]:
+def sweep_tags(tag_ids: list[int], T: int = 1000) -> tuple[NDArray[int_], NDArray[float64]]:
     counts = np.array([int(tag_corner_matrix(i).sum()) for i in tag_ids])
-    rmses = np.array([corner_rmse(tag_corner_matrix(i), T) for i in tag_ids])
+    rmses = np.array([corner_rmse(np.flatnonzero(tag_corner_matrix(i)), T) for i in tag_ids])
     return counts, rmses
 
 
-def plot_sweep(counts: NDArray[np.int_], rmses: NDArray[float64], tag_ids: list[int]) -> None:
+def plot_sweep(counts: NDArray[int_], rmses: NDArray[float64], tag_ids: list[int]) -> None:
     plt.scatter(counts, rmses, s=10)
     for i, n, r in zip(tag_ids, counts, rmses, strict=True):
         plt.annotate(str(i), (n, r), fontsize=7, xytext=(3, 3), textcoords="offset points")
@@ -52,7 +50,7 @@ def plot_sweep(counts: NDArray[np.int_], rmses: NDArray[float64], tag_ids: list[
 
 
 def sweep_summary(
-    tag_ids: list[int], counts: NDArray[np.int_], rmses: NDArray[float64], base: float, top: int = 5
+    tag_ids: list[int], counts: NDArray[int_], rmses: NDArray[float64], base: float, top: int = 5
 ) -> str:
     ids = np.asarray(tag_ids)
     ratio = rmses / base
@@ -90,7 +88,7 @@ def sweep_summary(
 def all_tag_test(plot: bool = False, T: int = 1000) -> str:
     tag_ids = list(range(1, 33))
     counts, rmses = sweep_tags(tag_ids, T)
-    base = corner_rmse(OUTER_CORNER_MASK, T)
+    base = corner_rmse(OUTER_CORNER_IDX, T)
 
     if plot:
         plot_sweep(counts, rmses, tag_ids)
@@ -103,8 +101,8 @@ def main() -> None:
     corner_matrix = tag_corner_matrix(tag_id)
 
     tests = [
-        ("4 outer corners", OUTER_CORNER_MASK),
-        (f"tag {tag_id} corners", corner_matrix),
+        ("4 outer corners", OUTER_CORNER_IDX),
+        (f"tag {tag_id} corners", np.flatnonzero(corner_matrix)),
     ]
 
     print(f"{'point set':<20} {'N':>4} {'RMSE (px)':>10} {'vs 4-corner':>12}")
