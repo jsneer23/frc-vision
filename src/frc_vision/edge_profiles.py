@@ -1,19 +1,9 @@
-from dataclasses import dataclass
-
 import cv2
 import numpy as np
 from numpy import bool_, float64
 from numpy.typing import NDArray
 
 from frc_vision.render import Patch
-
-
-@dataclass
-class EdgeProfiles:
-    pts: NDArray[float64]  # (4, n, 2)  profile centres, on the predicted edge
-    normals: NDArray[float64]  # (4, 2)     unit inward normal per side
-    s: NDArray[float64]  # (S,)       step offsets along the normal, px
-    values: NDArray[float64]  # (4, n, S)  brightness
 
 
 def edge_profiles(
@@ -148,7 +138,6 @@ def main() -> None:
     box_aspect = (ylim[0] - ylim[1]) / (xlim[1] - xlim[0])  # height / width of the image view
 
     ax1.imshow(noisy.pixels, cmap="gray", vmin=0, vmax=255)
-    ax1.plot([starts_[:, 0], ends_[:, 0]], [starts_[:, 1], ends_[:, 1]], c="orange", lw=0.8)
     profile_lines = ax1.plot(
         [starts_[:, 0], ends_[:, 0]], [starts_[:, 1], ends_[:, 1]], c="orange", lw=0.8
     )
