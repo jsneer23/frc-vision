@@ -18,14 +18,28 @@ class TagEdges:
     white_positive: NDArray[
         bool_
     ]  # (N,) white on the +X (vertical) or +Y (horizontal) side of the edge
-    junction_dist: NDArray[
+    junction_lo: NDArray[
         float64
-    ]  # (N,) distance along the line to the nearest place the edge ends or meets another edge
+    ]  # (N,) along-position (integer, cells) of the nearest junction below the sample
+    junction_hi: NDArray[
+        float64
+    ]  # (N,) along-position (integer, cells) of the nearest junction above the sample
+
+    @property
+    def along(self) -> NDArray[float64]:
+        """(N,) position along the line: Y for vertical lines (X = k), X for horizontal (Y = k)."""
+        return np.where(self.vertical, self.xy[:, 1], self.xy[:, 0])
+
+    @property
+    def junction_dist(self) -> NDArray[float64]:
+        """(N,) distance along the line to the nearest junction, in cells."""
+        a = self.along
+        return np.minimum(a - self.junction_lo, self.junction_hi - a)
 
 
 def _vertical_edges(
     cells: NDArray[bool_], spacing: float
-) -> tuple[NDArray[float64], NDArray[float64], NDArray[bool_], NDArray[float64]]:
+) -> tuple[NDArray[float64], NDArray[float64], NDArray[bool_], NDArray[float64], NDArray[float64]]:
     """
     finds vertical edges in a padded 10x10 cell grid (True = white) and samples along Y axis
 
@@ -33,13 +47,14 @@ def _vertical_edges(
     """
 
     # create sample points along each line in the tag lattice
-    # notice the indicees are in (1, 2, ..., 8) because idx 0 and 9 are padded border
+    # notice the indicees are in (1, 2, ..., 8) because idx 0 and 9 are padded border.
+    # samples sit at half-spacing offsets, so none lands exactly on a lattice point
     along = np.arange(-4 + spacing / 2, 4, spacing)  # sample positions along each line, in cells
     rows = np.floor(along + 5).astype(int)  # row indicies of each sample position (1, 2, ..., 8)
     lattice = np.arange(-4, 5)  # [-4, -3, ..., 3, 4]
-    row_idx = lattice + 5  # row indicies of each lattice point (1, 2, ..., 8)
+    row_idx = lattice + 5  # row indicies of each lattice point (1, 2, ..., 9)
 
-    ks, alongs, white_pos, jdist = [], [], [], []
+    ks, alongs, white_pos, j_lo, j_hi = [], [], [], [], []
     for m in range(1, 10):
         # for each vertical line, find the left and right cells
         left, right = cells[:, m - 1], cells[:, m]
@@ -52,30 +67,36 @@ def _vertical_edges(
 
         # compute which lattice points are not also corners (i.e. the left cells above and below and
         # the right cells above and below are all the same). remaining lattice points are corners,
-        # which are junctions where edges meet or end.
+        # which are junctions where edges meet or end. the black border always makes -4 and +4
+        # junctions (padding row is white, border row is black), so every sample has a junction
+        # on both sides.
         free = (left[row_idx - 1] == left[row_idx]) & (right[row_idx - 1] == right[row_idx])
-        junctions = lattice[~free]
+        junctions = lattice[~free].astype(float64)
 
         a = along[is_edge]  # sample positions on each line where an edge was found
         ks.append(np.full(a.size, m - 5))
         alongs.append(a)
         white_pos.append(right[rows[is_edge]])  # +X side is the right-hand cell
 
-        # return distance to nearest junction along the line, used for filtering later
-        jdist.append(np.abs(a[:, None] - junctions[None, :]).min(axis=1))
+        # nearest junction below and above each sample: (samples, junctions) comparison grid,
+        # mask out junctions on the wrong side with -inf / +inf, then take the max / min
+        below = junctions[None, :] <= a[:, None]
+        j_lo.append(np.where(below, junctions[None, :], -np.inf).max(axis=1))
+        j_hi.append(np.where(~below, junctions[None, :], np.inf).min(axis=1))
 
     return (
         np.concatenate(ks),
         np.concatenate(alongs),
         np.concatenate(white_pos),
-        np.concatenate(jdist),
+        np.concatenate(j_lo),
+        np.concatenate(j_hi),
     )
 
 
 def tag_edges_from_cells(cells: NDArray[bool_], spacing: float = 0.05) -> TagEdges:
     """returns edge samples for a padded 10x10 cell grid (True = white)."""
-    kv, av, wv, jv = _vertical_edges(cells, spacing)  # lines X = k, sampled along Y
-    kh, ah, wh, jh = _vertical_edges(cells.T, spacing)  # lines Y = k, sampled along X
+    kv, av, wv, lov, hiv = _vertical_edges(cells, spacing)  # lines X = k, sampled along Y
+    kh, ah, wh, loh, hih = _vertical_edges(cells.T, spacing)  # lines Y = k, sampled along X
 
     xy = np.concatenate((np.column_stack((kv, av)), np.column_stack((ah, kh)))).astype(float64)
     ones, zeros = np.ones(kv.size), np.zeros(kv.size)
@@ -87,9 +108,17 @@ def tag_edges_from_cells(cells: NDArray[bool_], spacing: float = 0.05) -> TagEdg
         line=np.concatenate((line_v, line_h)).astype(float64),
         vertical=np.concatenate((np.ones(kv.size, bool), np.zeros(kh.size, bool))),
         white_positive=np.concatenate((wv, wh)),
-        junction_dist=np.concatenate((jv, jh)),
+        junction_lo=np.concatenate((lov, loh)),
+        junction_hi=np.concatenate((hiv, hih)),
     )
-    for arr in (edges.xy, edges.line, edges.vertical, edges.white_positive, edges.junction_dist):
+    for arr in (
+        edges.xy,
+        edges.line,
+        edges.vertical,
+        edges.white_positive,
+        edges.junction_lo,
+        edges.junction_hi,
+    ):
         arr.flags.writeable = False  # cached and shared between callers
     return edges
 
