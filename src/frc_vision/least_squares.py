@@ -6,6 +6,10 @@ from numpy.typing import NDArray
 
 
 def fit_line_tls(P: NDArray[float64]) -> NDArray[float64]:
+    """
+    given a list of points, fit a line using total least squares and return
+    the normal line to the tls fit and the centroid.
+    """
     # ordinary least squares isn't correct choice. it can break down when fitting
     # vetrical lines. plus, we're interested in minimizing the errors normal to the
     # fit line, not vertical from it. so we use total least squares and solve with svd
@@ -46,7 +50,18 @@ def fit_sides(
     outlier_k: float = 3.0,
     min_sigma: float = 0.02,
 ) -> tuple[NDArray[float64], NDArray[bool_], SideReport]:
-    # initialize empty array to store fitted lines (entries are unitialized)
+    """
+    points: (4, N, 2) list of points along each tag edge
+    valid: (4, N) boolean array indicating which points are valid
+    min_points: minimum number of points to fit a line
+    outlier_k: number of sigmas to reject points as outliers
+    min_sigma: minimum sigma to avoid shrinking to 0 for identical points
+
+    returns:
+        lines: (4, 3) array of fitted lines in homogeneous coordinates (a, b, c)
+        used: (4, N) boolean array indicating which points were used in the fit
+        report: SideReport object containing quality metrics for each side
+    """
     lines = np.empty((4, 3))
 
     # create empty report object
@@ -111,6 +126,12 @@ def fit_sides(
 
 
 def intersect_sides(lines: NDArray[float64]) -> NDArray[float64]:
+    """
+    lines: (4, 3) array of fitted lines in homogeneous coordinates (a, b, c)
+
+    returns:
+        corners: (4, 2) array of intersection points of the fitted lines
+    """
     # lines:    [l0, l1, l2, l3]
     # shift:    [l3, l0, l1, l2]
     shift = np.roll(lines, 1, axis=0)
@@ -123,7 +144,7 @@ def intersect_sides(lines: NDArray[float64]) -> NDArray[float64]:
 def main() -> None:
     import matplotlib.pyplot as plt
 
-    from frc_vision.edge_profiles import edge_profiles, find_crossings
+    from frc_vision.edge_profiles import edge_profiles, find_edge_points
     from frc_vision.geometry import S
     from frc_vision.homography import make_H, project_all
     from frc_vision.render import add_noise, compose_frame, render_tag
@@ -138,7 +159,7 @@ def main() -> None:
     rough = true_corners + rng.normal(0.0, 1.0, size=(4, 2))
 
     samples, profiles, _ = edge_profiles(noisy, rough)
-    points, valid = find_crossings(samples, profiles)
+    points, valid = find_edge_points(samples, profiles)
     _ = fit_line_tls(points[1])
     lines, used, _ = fit_sides(points, valid)
     fitted = intersect_sides(lines)

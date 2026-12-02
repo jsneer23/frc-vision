@@ -1,3 +1,12 @@
+"""
+homography related functions including:
+
+    make_H - makes a "true" homography matrix for projecting known position onto camera
+    project - projects a point onto the camera given a homography
+    project_all - projects a sequence of points onto the camera
+    dlt - given tag points and image points, computes an estimated homography H_est
+"""
+
 import numpy as np
 from numpy import float64
 from numpy.typing import NDArray
@@ -68,12 +77,20 @@ def make_H(  # noqa: N802
 
 
 def project(H: NDArray[float64], x: float, y: float) -> Point:
+    """
+    H - any homography matrix
+    x, y - points (in tag coordinates in meters) to project onto the camera plane
+    """
     pixels = [x, y, 1] @ H.T
     uv = pixels[:2] / pixels[2]
     return float(uv[0]), float(uv[1])
 
 
 def project_all(H: NDArray[float64], points: NDArray[float64]) -> NDArray[float64]:
+    """
+    H - any homography matrix
+    points - array of points (in tag coordinates in meters) to project onto the camera plane
+    """
     # np.array([project(H, x, y) for x, y in points]) is slower approach
     q = np.column_stack((points, np.ones(len(points)))) @ H.T
     # divides all the points by the 3rd column to return the pixel
@@ -81,12 +98,46 @@ def project_all(H: NDArray[float64], points: NDArray[float64]) -> NDArray[float6
 
 
 def dlt(tag_pts: NDArray[float64], img_pts: NDArray[float64]) -> NDArray[float64]:
+    """
+    estimates a homography matrix H_hat given an ordered input list of tag_points (which are points
+    in tag coordinates) and their similarly ordered matching img_points (points in pixel coordinates
+    on the actual camera frame)
+
+    given some vector x_i = (x_i, y_i, 1) which represents the position of a point on the tag in
+    tag coordinates, recall that the homography matrix H maps H_T to some point on the camera frame
+    given by vector u_i = (u_i, v_i). this gives us the equation Hx_i = u_i, where x_i and u_i are
+    vectors, and not the components they represent.
+
+    notice that the 3x3 matrix H we're estimating has 9 unknowns, which can be represented by the
+    vector h = [h_11, h_12, h_13, h_21, h_22, h_23, h_31, h_32, h_33]^T.
+
+    given a list of matcing vector pairs (X_i, U_i), we can write out a system of equations where
+    each point in H is an unknown and each point pair gives us two equations. namely, given a
+    scalar pair (x_i, y_i, u_i, v_i) and some scalar lambda, we can write out the following two
+    equations:
+
+        h_11 * x_i + h_12 * y_i + h_13 = lambda * u_i
+        h_21 * x_i + h_22 * y_i + h_23 = lambda * v_i
+        h_31 * x_i + h_32 * y_i + h_33 = lambda
+
+    if we divide out lambda then we can rewrite the first two equations as:
+
+        h_11 * x_i + h_12 * y_i + h_13 - u_i * (h_31 * x_i + h_32 * y_i + h_33) = 0
+        h_21 * x_i + h_22 * y_i + h_23 - v_i * (h_31 * x_i + h_32 * y_i + h_33) = 0
+
+    in the typical case we have 4 corner points, which yields 8 equations for 9 unknowns. we can
+    write this system as Ah = 0, where A is the matrix of coefficients and h is the 9x1 column
+    vector of unknown homography estimates.
+
+    notice then that h is in the null space of A, so it can be computed by finding the last
+    right singular vector of A via the SVD.
+    """
     rows = []
     for (x, y), (u, v) in zip(tag_pts, img_pts, strict=True):
         rows.append([x, y, 1, 0, 0, 0, -u * x, -u * y, -u])
         rows.append([0, 0, 0, x, y, 1, -v * x, -v * y, -v])
     A = np.array(rows)
 
-    H_est = np.linalg.svd(A).Vh[-1].reshape(3, 3)
+    H_hat = np.linalg.svd(A).Vh[-1].reshape(3, 3)
 
-    return H_est
+    return H_hat

@@ -11,9 +11,22 @@ def edge_profiles(
     corners: NDArray[float64],
     n_samples: int = 20,
     brightness_profile_px: float = 6.0,
-    extra_corner_margin: float = 5.0,
-    step: float = 0.25,
+    corner_margin: float = 5.0,
+    step_px: float = 0.25,
 ) -> tuple[NDArray[float64], NDArray[float64], NDArray[float64]]:
+    """
+    img: an image, or subset of an image
+    corners: (4, 2) array of rough corner locations estimate in pixels, clockwise from top-left
+    n_samples: number of samples along each edge to take brightness profiles
+    brightness_profile_px: how far to sample brightness profile (px) (orthogoal to tag edge)
+    corner_margin: margin away from each corner point before profile begins
+    step_px: step size in pixels to take along the brightness profile
+
+    returns:
+        samples: (4, n_samples, n_steps, 2) array of pixel locations of each sample
+        profiles: (4, n_samples, n_steps) array of brightness values at each sample
+        s: (n_steps,) array of step locations along the profile (px)
+    """
 
     if brightness_profile_px > 12.0:
         # TODO: dyanmically adjust this limit
@@ -35,7 +48,7 @@ def edge_profiles(
     # we have: (b − a) = (1 − m/L) − m/L = 1 − 2m/L
     # therefore t = m/L + u * (1 − 2m/L)
     L = np.linalg.norm(ends - starts, axis=1)  # length of each tag border line
-    m = half_profile + extra_corner_margin  # margin from each corner (px) for profile
+    m = half_profile + corner_margin  # margin from each corner (px) for profile
     t = (m / L)[:, None] + u[None, :] * (1 - 2 * m / L)[:, None]
     # same formula as above: points = start + t * (end − start)
     pts = starts[:, None, :] + t[:, :, None] * (ends - starts)[:, None, :]
@@ -46,7 +59,9 @@ def edge_profiles(
     n /= np.linalg.norm(n, axis=1, keepdims=True)  # normalize to unit length
 
     # create brightness sample lines that are -3 to 3 pixels long along the tag borders
-    s = np.arange(-half_profile, half_profile + step / 2, step)  # + step/2 includes final pixel
+    s = np.arange(
+        -half_profile, half_profile + step_px / 2, step_px
+    )  # + step/2 includes final pixel
     # samples has 4 axes
     # axis  size
     #  0     4          - which side of the tag (top, right, bottom, left)
@@ -69,12 +84,22 @@ def edge_profiles(
     return samples, profiles, s
 
 
-def find_crossings(
+def find_edge_points(
     samples: NDArray[float64],
     profiles: NDArray[float64],
     n_level: int = 4,
     min_contrast: float = 40.0,
 ) -> tuple[NDArray[float64], NDArray[bool_]]:
+    """
+    samples: (4, n_samples, n_steps, 2) array of pixel locations of each sample
+    profiles: (4, n_samples, n_steps) array of brightness values at each sample
+    n_level: number of pixels at each end of the profile to use for computing light and dark levels
+    min_contrast: minimum difference between light and dark levels to consider a valid edge
+
+    returns:
+        points: (4, n_samples, 2) array of edge pixel locations from each profile
+        valid: (4, n_samples) boolean array indicating which points in the profile are valid
+    """
 
     # compute light and dark levels from the ends of each profile
     light = profiles[..., :n_level].mean(axis=-1)
@@ -101,6 +126,7 @@ def find_crossings(
     points = x0 + frac[..., None] * (x1 - x0)
 
     valid = found & (light - dark > min_contrast)
+    print(points)
     return points, valid
 
 
@@ -125,7 +151,7 @@ def main() -> None:
 
     samples, profiles, s = edge_profiles(noisy, corners)
 
-    points, valid = find_crossings(samples, profiles)
+    points, valid = find_edge_points(samples, profiles)
 
     # plot
     starts_ = samples[:, :, 0, :].reshape(-1, 2)
