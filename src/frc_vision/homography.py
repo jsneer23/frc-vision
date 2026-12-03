@@ -37,7 +37,7 @@ def make_H(  # noqa: N802
     +X is right, +Y is down, +Z is out of the camera
 
     the tag axes (as viewed from the camera w/o rotation) are defined as follows:
-    +X is,right +Y is down, +Z out from the camera into the tag (so +Z is behind the tag)
+    +X is right, +Y is down, +Z out from the camera into the tag (so +Z is behind the tag)
 
     roll_deg: rotation about cameras's Z axis (degrees)
     pitch_deg: rotation about cameras's X axis (degrees)
@@ -63,7 +63,7 @@ def make_H(  # noqa: N802
     # apply transforms on camera axis in order of roll, pitch, then yaw.
     # ignoring Rz for the moment, notice that Ry applies the yaw on the camera axis, then if we
     # let M = RyRxRy^T then MRy applies the pitch on the tag axis (after the yaw is applied on the
-    # camera axis) by rotating the tag back to the original location (Rt^T), applying the camera
+    # camera axis) by rotating the tag back to the original location (Ry^T), applying the camera
     # axis oriented pitch, then rotating the tag back to the Ry yaw rotation.
     # notice we have MRy = RyRxRy^TRy = RyRx, which is the same as applying the pitch on the camera
     # axis and then the yaw on the camera axis.
@@ -79,7 +79,7 @@ def make_H(  # noqa: N802
 def project(H: NDArray[float64], x: float, y: float) -> Point:
     """
     H - any homography matrix
-    x, y - points (in tag coordinates in meters) to project onto the camera plane
+    x, y - a point in tag coordinates, in the units H expects (meters or cells)
     """
     pixels = [x, y, 1] @ H.T
     uv = pixels[:2] / pixels[2]
@@ -89,7 +89,7 @@ def project(H: NDArray[float64], x: float, y: float) -> Point:
 def project_all(H: NDArray[float64], points: NDArray[float64]) -> NDArray[float64]:
     """
     H - any homography matrix
-    points - array of points (in tag coordinates in meters) to project onto the camera plane
+    points - (N, 2) points in tag coordinates, in the units H expects (meters or cells)
     """
     # np.array([project(H, x, y) for x, y in points]) is slower approach
     q = np.column_stack((points, np.ones(len(points)))) @ H.T
@@ -104,15 +104,15 @@ def dlt(tag_pts: NDArray[float64], img_pts: NDArray[float64]) -> NDArray[float64
     on the actual camera frame)
 
     given some vector x_i = (x_i, y_i, 1) which represents the position of a point on the tag in
-    tag coordinates, recall that the homography matrix H maps H_T to some point on the camera frame
-    given by vector u_i = (u_i, v_i). this gives us the equation Hx_i = u_i, where x_i and u_i are
-    vectors, and not the components they represent.
+    tag coordinates, recall that the homography matrix H maps x_i to some point on the camera frame
+    given by vector u_i = (u_i, v_i, 1). this gives us the equation H x_i = lambda u_i: equal up to
+    a scale factor lambda, where x_i and u_i are vectors, and not the components they represent.
 
     notice that the 3x3 matrix H we're estimating has 9 unknowns, which can be represented by the
     vector h = [h_11, h_12, h_13, h_21, h_22, h_23, h_31, h_32, h_33]^T.
 
-    given a list of matcing vector pairs (X_i, U_i), we can write out a system of equations where
-    each point in H is an unknown and each point pair gives us two equations. namely, given a
+    given a list of matching vector pairs (x_i, u_i), we can write out a system of equations where
+    each entry of H is an unknown and each point pair gives us two equations. namely, given a
     scalar pair (x_i, y_i, u_i, v_i) and some scalar lambda, we can write out the following two
     equations:
 
@@ -120,7 +120,7 @@ def dlt(tag_pts: NDArray[float64], img_pts: NDArray[float64]) -> NDArray[float64
         h_21 * x_i + h_22 * y_i + h_23 = lambda * v_i
         h_31 * x_i + h_32 * y_i + h_33 = lambda
 
-    if we divide out lambda then we can rewrite the first two equations as:
+    substituting lambda from the third equation into the first two gives:
 
         h_11 * x_i + h_12 * y_i + h_13 - u_i * (h_31 * x_i + h_32 * y_i + h_33) = 0
         h_21 * x_i + h_22 * y_i + h_23 - v_i * (h_31 * x_i + h_32 * y_i + h_33) = 0

@@ -7,7 +7,7 @@ from frc_vision.geometry import TAG_CORNERS_M, C
 from frc_vision.homography import dlt, make_H, project_all
 from frc_vision.profile import corner_turns, h0_from_corners
 
-# (roll, pitch, yaw) in degrees, t in metres
+# (roll, pitch, yaw) in degrees, t in meters
 POSES = [
     ((0, 0, 0), (0.0, 0.0, 1.0)),  # frontal
     ((0, 0, 60), (0.0, 0.0, 1.0)),  # yaw only
@@ -16,10 +16,10 @@ POSES = [
     ((2, 10, -20), (0.3, -0.2, 2.0)),  # off-center
 ]
 
-TO_CELLS = np.diag([C, C, 1.0])  # (X, Y, 1) in cells -> (X, Y, 1) in metres
+TO_CELLS = np.diag([C, C, 1.0])  # (X, Y, 1) in cells -> (X, Y, 1) in meters
 
 
-def _normalise(H: NDArray[float64]) -> NDArray[float64]:
+def _normalize(H: NDArray[float64]) -> NDArray[float64]:
     return H / H[2, 2]
 
 
@@ -33,10 +33,10 @@ def test_route_a_matches_route_b(angles: tuple[int, int, int], t: tuple[float, .
     corners = project_all(H_true, TAG_CORNERS_M)
 
     # route B: the function under test (DLT in cells)
-    H_b, _ = h0_from_corners(corners)
+    H_b = h0_from_corners(corners)
 
-    # route A: DLT in metres, then convert the input side to cells
-    H_a = _normalise(dlt(TAG_CORNERS_M, corners) @ TO_CELLS)
+    # route A: DLT in meters, then convert the input side to cells
+    H_a = _normalize(dlt(TAG_CORNERS_M, corners) @ TO_CELLS)
 
     assert _rel_diff(H_a, H_b) < 1e-9
 
@@ -45,16 +45,17 @@ def test_route_a_matches_route_b(angles: tuple[int, int, int], t: tuple[float, .
 def test_matches_truth(angles: tuple[int, int, int], t: tuple[float, ...]) -> None:
     H_true = make_H(*angles, t=np.array(t))
     corners = project_all(H_true, TAG_CORNERS_M)
-    H_cells, G_cells = h0_from_corners(corners)
+    H_cells = h0_from_corners(corners)
 
-    assert _rel_diff(H_cells, _normalise(H_true @ TO_CELLS)) < 1e-9
+    assert _rel_diff(H_cells, _normalize(H_true @ TO_CELLS)) < 1e-9
 
     # an asymmetric interior point: the check that catches corner-order mistakes
     p = np.array([[1.0, -3.0]])
     assert np.abs(project_all(H_cells, p) - project_all(H_true, p * C)).max() < 1e-6
 
-    # G undoes H: pixels -> cells
-    assert np.abs(project_all(G_cells, project_all(H_cells, p)) - p).max() < 1e-9
+    # the inverse undoes H: pixels -> cells
+    H_inv = np.linalg.inv(H_cells)
+    assert np.abs(project_all(H_inv, project_all(H_cells, p)) - p).max() < 1e-9
 
 
 # corner orders, as indices into the clockwise TL, TR, BR, BL list

@@ -9,7 +9,7 @@ from frc_vision.profile import ProfileGeometry, image_lines, profile_geometry
 from frc_vision.tag import generate_tag
 from frc_vision.tag_edges import TagEdges, tag_edges
 
-# (roll, pitch, yaw) in degrees, t in metres. includes the strongly skewed poses, where image
+# (roll, pitch, yaw) in degrees, t in meters. includes the strongly skewed poses, where image
 # right angles are off by up to ~56°
 POSES = [
     ((0, 0, 0), (0.0, 0.0, 1.0)),  # frontal
@@ -71,7 +71,7 @@ def test_spacing_is_about_one_pixel(
     count = np.bincount(g.seg, minlength=len(e.line))
     assert np.array_equal(count, np.floor(length))  # floor(L / 1 px) profiles per segment
 
-    # neighbouring profiles on a segment: gap = L / n, which is between 1 and 2 px
+    # neighboring profiles on a segment: gap = L / n, which is between 1 and 2 px
     same = g.seg[1:] == g.seg[:-1]
     gap = np.linalg.norm(np.diff(g.centers, axis=0), axis=1)[same]
     assert (gap >= 1.0 - 1e-9).all()
@@ -126,7 +126,7 @@ def test_result_does_not_depend_on_the_scale_or_sign_of_h(scale: float) -> None:
     assert np.array_equal(a.seg, b.seg)
     assert np.allclose(a.centers, b.centers)
     assert np.allclose(a.dirs, b.dirs)
-    assert np.allclose(a.lines, b.lines)  # normalising by H[2, 2] fixes the sign too
+    assert np.allclose(a.lines, b.lines)  # normalizing by H[2, 2] fixes the sign too
 
 
 def test_spacing_parameter() -> None:
@@ -140,7 +140,7 @@ def test_spacing_parameter() -> None:
 
 def test_image_lines_frontal() -> None:
     # frontal at 1 m: H_cells = K diag(C, C, 1), so X = k lands on the vertical image line
-    # u = cx + f*C*k, i.e. normalised line (1, 0, -(cx + f*C*k)) up to sign
+    # u = cx + f*C*k, i.e. normalized line (1, 0, -(cx + f*C*k)) up to sign
     H = _h_cells((0, 0, 0), (0.0, 0.0, 1.0))
     L = np.array([[1.0, 0.0, -2.0]])  # X = 2
     line = image_lines(H, L)[0]

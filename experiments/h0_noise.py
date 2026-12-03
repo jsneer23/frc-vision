@@ -24,10 +24,10 @@ POSES = [
     ("yaw 60", (0, 0, 60), (0.0, 0.0, 1.0)),
     ("pitch 50", (0, 50, 0), (0.0, 0.0, 1.0)),
     ("both + roll", (5, 30, 40), (0.0, 0.0, 1.5)),
-    ("off-centre", (2, 10, -20), (0.3, -0.2, 2.0)),
+    ("off-center", (2, 10, -20), (0.3, -0.2, 2.0)),
 ]
 
-# test points in cells: centre, interior, a corner (for reference), outside the black square
+# test points in cells: center, interior, a corner (for reference), outside the black square
 POINTS = np.array([(0.0, 0.0), (3.0, -2.0), (4.0, 4.0), (4.9, 0.0)])
 LABELS = ["(0, 0)", "(3, -2)", "(4, 4) corner", "(4.9, 0) outside"]
 
@@ -66,7 +66,7 @@ for name, angles, t in POSES:
 
 # %% cell 2: rough corners (~1 px off) -> outer-edge refinement -> H0
 ROUGH_SIGMA = 1.0  # px per coordinate, roughly what a detector gives
-IMAGE_NOISE = 1.0  # grey levels
+IMAGE_NOISE = 1.0  # gray levels
 TAG_ID = 7
 RUNS = 50
 rng = np.random.default_rng(2791)

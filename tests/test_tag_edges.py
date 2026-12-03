@@ -54,7 +54,7 @@ def test_matches_brute_force(tag_id: int) -> None:
 @pytest.mark.parametrize("tag_id", TAG_IDS)
 def test_segments_end_where_something_changes(tag_id: int) -> None:
     # interior points of a segment are free lattice points: the cells on each side are the same
-    # just before and just after them. (that is what makes a segment one straight, single-colour
+    # just before and just after them. (that is what makes a segment one straight, single-color
     # piece of edge.)
     cells = generate_tag(tag_id)
     e = tag_edges(tag_id)

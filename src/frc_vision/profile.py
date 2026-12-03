@@ -1,11 +1,14 @@
 from dataclasses import dataclass
 
+import cv2
 import numpy as np
 from numpy import float64
 from numpy.typing import NDArray
 
+from frc_vision.edge_profiles import find_edge_points
 from frc_vision.geometry import TAG_CORNERS_CELLS
 from frc_vision.homography import dlt, project_all
+from frc_vision.render import Patch
 from frc_vision.tag_edges import TagEdges
 
 
@@ -14,9 +17,11 @@ def corner_turns(corners: NDArray[float64]) -> NDArray[float64]:
     2-D cross product of consecutive sides at each corner of a polygon.
 
     used to ensure the corners are clockwise in the image (TL, TR, BR, BL).
+    entry k is the turn at corner k + 1.
     """
-    # the cross product a × b = a_x·b_y − a_y·b_x = |a| |b| sin θ
-    # so its sign > 0 is counter-clockwise turn
+    # the cross product a × b = a_x·b_y − a_y·b_x = |a| |b| sin θ, so its sign is the direction
+    # of the turn from a to b. with y up a positive sign is counter-clockwise, but image v points
+    # down, which mirrors the picture: here a positive sign is a clockwise turn on screen.
     e = np.roll(corners, -1, axis=0) - corners  # e_k = c_{k+1} - c_k
     e_next = np.roll(e, -1, axis=0)  # e_{k+1}
     return e[:, 0] * e_next[:, 1] - e[:, 1] * e_next[:, 0]
@@ -29,23 +34,20 @@ def h0_from_corners(corners: NDArray[float64]) -> NDArray[float64]:
     corners: (4, 2) image corners in px, clockwise in the image (TL, TR, BR, BL), i.e. in the
         same order as TAG_CORNERS_CELLS = (-4,-4), (4,-4), (4,4), (-4,4).
 
-    returns H_cells:
-        H_cells maps (X, Y, 1) in cells to pixels, normalised so H_cells[2, 2] = 1.
-        G_cells = inv(H_cells) maps pixels to cells. left unnormalised: everything that uses G
-        (image lines G^T L, profile directions) doesn't depend on its scale.
+    returns H_cells: maps (X, Y, 1) in cells to pixels, normalized so H_cells[2, 2] = 1.
     """
     if corners.shape != (4, 2):
         raise ValueError(f"expected (4, 2) corners, got {corners.shape}")
 
-    # check that the cross product of eacah pair of consecutive corners is positive
-    # i.e. the corners are clockwise
+    # check that the turn at every corner is positive, i.e. the corners go clockwise. this
+    # catches mirrored and bow-tie orders, but not a cyclic shift (a 90° rotation)
     turns = corner_turns(corners)
     if not (turns > 0).all():
         raise ValueError(
             f"corners must be clockwise in the image (TL, TR, BR, BL); turns = {turns.round(1)}"
         )
 
-    # compute estimate homography using SVD
+    # estimate the homography with the DLT (SVD null vector)
     H_raw = dlt(TAG_CORNERS_CELLS, corners)
 
     # the SVD null vector has an arbitrary scale and sign (h and -h both solve A h = 0).
@@ -67,7 +69,7 @@ def image_lines(H: NDArray[float64], L: NDArray[float64]) -> NDArray[float64]:
     L: (N, 3) tag lines in cells, one per row, e.g. (1, 0, -k) for X = k.
 
     returns:
-        lines: (N, 3) image lines in px, normalised so the first two entries are unit normal
+        lines: (N, 3) image lines in px, normalized so the first two entries are a unit normal
     """
     # a tag point P on L has L^T P = 0, and P is proportional to H^-1 p (s p = H P, so
     # s H^-1 p = P), so (H^-T L)^T p = 0: the image line is l = H^-T L. with lines stored as
@@ -81,8 +83,8 @@ class ProfileGeometry:
     """one entry per profile; seg says which TagEdges segment it is on."""
 
     seg: NDArray[np.intp]  # (N,) index into the TagEdges segments
-    centers: NDArray[float64]  # (N, 2) px: where each profile is centerd, on the projected edge
-    lines: NDArray[float64]  # (N, 3) image line of the profile's edge, normalised (unit normal)
+    centers: NDArray[float64]  # (N, 2) px: where each profile is centered, on the projected edge
+    lines: NDArray[float64]  # (N, 3) image line of the profile's edge, normalized (unit normal)
     dirs: NDArray[float64]  # (N, 2) unit profile direction: perpendicular to the edge, white->black
 
 
@@ -92,26 +94,31 @@ def profile_geometry(
     spacing_px: float = 1.0,
 ) -> ProfileGeometry:
     """
-    creates profiles along each projected edge segment, spaced by spacing_px in the image.
+    creates profiles along each projected edge segment, about spacing_px apart in the image.
 
     edges: TagEdges for the tag, in cells
-    H: homography (cells -> pixels), any scale
-    spacing_px: spacing between profiles along the projected edge, in px
+    H: homography (cells -> pixels), any scale or sign
+    spacing_px: smallest spacing between profiles along the projected edge, in px. a segment
+        L px long gets floor(L / spacing_px) profiles at its (i + 0.5) / n positions, so the
+        actual gap is L / n, between spacing_px and 2 * spacing_px.
     """
 
-    # normalize the homography so H[2, 2] = 1.0. important for sign of the projected lines
-    H = H / H[2, 2]  # type: ignore
+    # normalize the homography so H[2, 2] = 1. this fixes its sign as well as its scale, so
+    # w = h3 . (X, Y, 1) > 0 on the tag, which the profile directions below rely on
+    Hn = H / H[2, 2]
 
     # project the segments' lines to the image and normalize them so the first two entries are a
     # unit normal. the third entry is then the signed distance from the origin to the line in px.
-    seg_lines = image_lines(H, edges.line)  # (S, 3)
+    seg_lines = image_lines(Hn, edges.line)  # (S, 3)
     n = seg_lines[:, :2]
 
-    # the profile direction is perpendicular to the edge, pointing from white to black
+    # the profile direction is perpendicular to the edge, pointing from white to black.
+    # for a tag point P with image p, l . p = (L . P) / w, and w > 0, so the + side of each image
+    # line is the + side of its tag line. white on + means n points to white, so d = -n.
     seg_dirs = np.where(edges.white_positive, -1.0, 1.0)[:, None] * n
 
     # place centers along each projected segment
-    a, b = project_all(H, edges.start), project_all(H, edges.end)  # (S, 2) each
+    a, b = project_all(Hn, edges.start), project_all(Hn, edges.end)  # (S, 2) each
     length = np.linalg.norm(b - a, axis=1)
     count = np.floor(length / spacing_px).astype(np.intp)  # profiles per segment
 
@@ -126,9 +133,9 @@ def profile_geometry(
     )
 
 
-# what tag feature in the image is limiting the profile's half width
-# i.e. the skewness is causing the profile to hit the corner (i.e. the perpendicular line
-# above or below) or the right/left parallel neighbor
+# which line limits a profile's half-width; max_half_width's `limited_by` indexes into this.
+# corner_lo / corner_hi: the end line through the segment's start / end corner, where another
+# edge meets it. parallel k-1 / k+1: the grid line one cell to either side of the segment.
 HALF_WIDTH_LIMITS = ("corner_lo", "corner_hi", "parallel k-1", "parallel k+1")
 
 
@@ -139,42 +146,43 @@ def max_half_width(
     clearance: float = 1.0,
 ) -> tuple[NDArray[float64], NDArray[np.intp]]:
     """
-    returns maximum half width a profile can have before it gets too close to some other edge
-    plus or minus the input clearance, in px.
+    largest half-width each profile can have without either end coming within `clearance` px
+    of another edge line. keep a profile if max_hw >= the frame's half-width.
 
     edges: TagEdges for the tag, in cells
     geom: ProfileGeometry for the tag, in px
-    H: homography (cells -> pixels), any scale
-    clearance: how much room is needed on each side of the profile, in px
+    H: homography (cells -> pixels), any scale or sign
+    clearance: smallest allowed gap between either end of a profile and any other edge line, px
 
     returns:
-        max_hw: (N,) how much room each profile has along its segment, in cells
-        limited_by: (N,) index into HALF_WIDTH_LIMITS for why the profile is limited
+        max_hw: (N,) largest half-width per profile, in px, measured along the profile (across
+            its edge). negative: the center itself is within clearance of another line.
+        limited_by: (N,) index into HALF_WIDTH_LIMITS: which line set max_hw
     """
     L = edges.line  # (S, 3): (L1, L2, -k), with (L1, L2) = (1, 0) for X = k or (0, 1) for Y = k
-    one = np.zeros_like(L)
-    one[:, 2] = 1.0
 
-    # corners are lattice points where the tag id yields a corner that can be used in dlt
-    # end lines are tag lines that meet the profile at start/end corner that could interfere
-    # with a profile sample. parallel lines (k-1) and (k+1)are the tag lines of the neighboring
-    # cells that could interfere if the tag is far enough away or skewed enough.
+    # end lines are the tag lines through the segment's start and end corners, perpendicular to
+    # it: another edge meets the segment there. parallel lines k - 1 and k + 1 are the grid lines
+    # one cell to either side, where a neighboring parallel edge may be. profiles near a corner
+    # can reach an end line (more so on skewed tags); long profiles on small cells can reach a
+    # parallel line.
     #
     #  (k - 1)  k  (k + 1)
     #     ┆     ●     ┆      ← end line through the start corner
     #     ┆     ┃     ┆
     #     ┆     ┃     ┆
     #     ┆     ●     ┆      ← end line through the end corner
-    end_lines = L[:, [1, 0]]
+    end_normal = L[:, [1, 0]]  # swap (1, 0) <-> (0, 1): end lines are perpendicular to L
+    shift = np.array([0.0, 0.0, 1.0])  # adding it to (L1, L2, -k) moves the line to k - 1
     candidates = np.stack(
         (
-            np.column_stack((end_lines, -edges.corner_lo)),
-            np.column_stack((end_lines, -edges.corner_hi)),
-            L + one,  # X = k - 1: -(k - 1) = -k + 1
-            L - one,  # X = k + 1
+            np.column_stack((end_normal, -edges.corner_lo)),
+            np.column_stack((end_normal, -edges.corner_hi)),
+            L + shift,  # X = k - 1: -(k - 1) = -k + 1
+            L - shift,  # X = k + 1
         ),
         axis=1,
-    )  # (S, 4, 3)
+    )  # (S, 4, 3): the same four lines serve every profile on a segment
 
     n_seg = len(L)
     img = image_lines(H, candidates.reshape(-1, 3)).reshape(n_seg, 4, 3)[geom.seg]
@@ -182,7 +190,7 @@ def max_half_width(
     center_dist = np.einsum("nkj,nj->nk", img[:, :, :2], geom.centers) + img[:, :, 2]  # (N, 4)
     slope = np.abs(np.einsum("nkj,nj->nk", img[:, :, :2], geom.dirs))  # |d . m|, (N, 4)
 
-    # a profile parallel to a line (slope 0, e.g. a crossing line on a frontal tag) stays at the
+    # a profile parallel to a line (slope 0, e.g. an end line on a frontal tag) stays at the
     # center's distance all along: no limit if that is >= clearance, unusable if it is not
     margin = np.abs(center_dist) - clearance
     parallel_bound = np.where(margin >= 0, np.inf, -np.inf)
@@ -196,7 +204,10 @@ def max_half_width(
 
 def min_cell_px(H: NDArray[float64]) -> float:
     """
-    returns the smallest cell side in the image, in px, from the homography (cells -> pixels)
+    returns the smallest cell side in the image, in px, from the homography (cells -> pixels).
+
+    measures side lengths, not the perpendicular gap between neighboring lines. on a skewed tag
+    the cells are parallelograms and the gap is shorter by about cos(skew).
     """
     # project every lattice point in the tag onto the image
     g = np.arange(-4.0, 5.0)
@@ -204,11 +215,11 @@ def min_cell_px(H: NDArray[float64]) -> float:
     uv = project_all(H, np.column_stack((xx.ravel(), yy.ravel()))).reshape(9, 9, 2)
 
     # compute the distance between neighboring points in the lattice along rows and down columns
-    across_x = np.linalg.norm(np.diff(uv, axis=1), axis=-1)  # neighbours along each row
-    across_y = np.linalg.norm(np.diff(uv, axis=0), axis=-1)  # neighbours down each column
+    side_x = np.linalg.norm(np.diff(uv, axis=1), axis=-1)  # (X, Y) -> (X + 1, Y), (9, 8)
+    side_y = np.linalg.norm(np.diff(uv, axis=0), axis=-1)  # (X, Y) -> (X, Y + 1), (8, 9)
 
-    # return the smallest distance between any two neighbouring points in the lattice
-    return float(min(across_x.min(), across_y.min()))
+    # return the smallest distance between any two neighboring points in the lattice
+    return float(min(side_x.min(), side_y.min()))
 
 
 def choose_half_width(
@@ -218,10 +229,106 @@ def choose_half_width(
     threshold_px: float = 5.0,
 ) -> float:
     """
-    chooses a half-width for the profile based on the size of a cell in the image
+    chooses one profile half-width for the whole frame, from the smallest cell side.
 
-    not recommended to profile fewer that 4 px. the find_edge_points function requires at least
-    2 pixels on each side of an edge for the crossing AND two pixels on the ends for the light/dark
-    levels
+    a profile with half-width hw needs about hw + 1 px to the next parallel line, so 3 px
+    profiles stop fitting once cells shrink to ~4 px. below threshold_px use the short ones.
+    don't go below 2 px (4 px total): find_edge_points averages the first and last 1 px for the
+    white and black levels, and the edge itself ramps over about +-1 px, so each half needs ~2 px.
     """
     return large if min_cell_px(H) >= threshold_px else small
+
+
+def sample_profiles(
+    img: Patch,
+    centers: NDArray[float64],
+    dirs: NDArray[float64],
+    half_width: float,
+    step_px: float = 0.25,
+) -> tuple[NDArray[float64], NDArray[float64]]:
+    """
+    reads the image along each profile: from center - half_width * dir to center + half_width *
+    dir, every step_px, with bilinear interpolation.
+
+    img: image or patch to sample; (u0, v0) says where its pixel [0, 0] sits in the full image
+    centers: (N, 2) profile centers in full-image px
+    dirs: (N, 2) unit profile directions (white -> black for find_edge_points)
+    half_width: how far each profile reaches either side of its center, in px
+    step_px: spacing of the samples along each profile, in px
+
+    returns:
+        samples: (N, M, 2) full-image (u, v) of each sample, M = 2 * half_width / step_px + 1
+        values: (N, M) image brightness at each sample
+    """
+    s = np.arange(-half_width, half_width + step_px / 2, step_px)  # (M,); + step/2 keeps the end
+    samples = centers[:, None, :] + s[None, :, None] * dirs[:, None, :]  # (N, M, 2)
+    if len(samples) == 0:
+        return samples, np.empty((0, len(s)))
+
+    # cv2.remap takes the u and v coordinates as two separate maps, relative to pixels[0, 0], so
+    # subtract the patch offset. the maps can have any 2-D shape: (N, M) gives one row per profile.
+    map_u = (samples[..., 0] - img.u0).astype(np.float32)
+    map_v = (samples[..., 1] - img.v0).astype(np.float32)
+
+    # outside the image remap quietly returns 0, which would look like a dark edge. refuse instead.
+    h, w = img.pixels.shape
+    inside = (map_u >= 0) & (map_u <= w - 1) & (map_v >= 0) & (map_v <= h - 1)
+    if not inside.all():
+        raise ValueError(f"{int((~inside).sum())} profile samples fall outside the image")
+
+    values = cv2.remap(img.pixels.astype(np.float32), map_u, map_v, cv2.INTER_LINEAR)
+    return samples, values.astype(float64)
+
+
+@dataclass(frozen=True)
+class EdgePoints:
+    """edge points measured in the image, each with the tag line it lies on."""
+
+    points: NDArray[float64]  # (K, 2) px: where each profile crossed its edge
+    lines: NDArray[float64]  # (K, 3) tag line (cells) each point lies on: L . (X, Y, 1) = 0
+    seg: NDArray[np.intp]  # (K,) index into the TagEdges segments
+    half_width: float  # profile half-width used for this frame, px
+    n_planned: int  # profiles placed along the segments
+    n_sampled: int  # profiles that passed max_half_width and were sampled
+
+
+def measure_edge_points(
+    img: Patch,
+    edges: TagEdges,
+    H: NDArray[float64],
+    spacing_px: float = 1.0,
+    clearance: float = 1.0,
+    half_width: float | None = None,
+) -> EdgePoints:
+    """
+    finds edge points along every visible edge of a tag (roadmap step 1).
+
+    places profiles about spacing_px apart along each projected edge segment, keeps the ones
+    that fit (max_half_width >= half_width), reads the image along them and finds where each
+    crosses its edge. each point keeps its tag line, which is what the joint fit needs.
+
+    img: image or patch containing the tag
+    edges: TagEdges for the tag's ID
+    H: homography (cells -> pixels), e.g. H0 from h0_from_corners; any scale or sign
+    spacing_px: smallest spacing between profiles, px
+    clearance: smallest gap between a profile's ends and any other edge line, px
+    half_width: profile half-width in px; None picks it from the cell size (choose_half_width)
+    """
+    geom = profile_geometry(edges, H, spacing_px)
+    hw = choose_half_width(H) if half_width is None else half_width
+
+    max_hw, _ = max_half_width(edges, geom, H, clearance)
+    keep = max_hw >= hw
+
+    samples, values = sample_profiles(img, geom.centers[keep], geom.dirs[keep], hw)
+    points, valid = find_edge_points(samples, values)
+
+    seg = geom.seg[keep][valid]
+    return EdgePoints(
+        points=points[valid],
+        lines=edges.line[seg],
+        seg=seg,
+        half_width=hw,
+        n_planned=len(geom.seg),
+        n_sampled=int(keep.sum()),
+    )

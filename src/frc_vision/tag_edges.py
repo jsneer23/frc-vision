@@ -89,7 +89,7 @@ def _vertical_segments(
         free = (left[row_idx - 1] == left[row_idx]) & (right[row_idx - 1] == right[row_idx])
         breaks = lattice[~free]
 
-        # between two neighbouring breaks every lattice point is free, so the cells on both
+        # between two neighboring breaks every lattice point is free, so the cells on both
         # sides stay the same: test the first unit cell of the piece to see if it is an edge.
         # a break that ends an edge piece is always a tag corner (L, X or outer); breaks that
         # only end non-edge pieces (e.g. +-4 on an interior line) never become segment ends.

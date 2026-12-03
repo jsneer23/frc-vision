@@ -18,7 +18,7 @@ def edge_profiles(
     img: an image, or subset of an image
     corners: (4, 2) array of rough corner locations estimate in pixels, clockwise from top-left
     n_samples: number of samples along each edge to take brightness profiles
-    brightness_profile_px: how far to sample brightness profile (px) (orthogoal to tag edge)
+    brightness_profile_px: how far to sample brightness profile (px) (orthogonal to tag edge)
     corner_margin: margin away from each corner point before profile begins
     step_px: step size in pixels to take along the brightness profile
 
@@ -29,7 +29,7 @@ def edge_profiles(
     """
 
     if brightness_profile_px > 12.0:
-        # TODO: dyanmically adjust this limit
+        # TODO: dynamically adjust this limit
         raise ValueError(
             f"brightness_profile_px={brightness_profile_px} exceeds 12 px; a wider profile can "
             "reach past the black border into interior cells"
@@ -38,7 +38,7 @@ def edge_profiles(
     half_profile = brightness_profile_px / 2.0
 
     starts = corners
-    ends = np.roll(corners, -1, axis=0)  # rotate corner indicies to 1, 2, 3, 0
+    ends = np.roll(corners, -1, axis=0)  # rotate corner indices to 1, 2, 3, 0
 
     # generate sample points for brightness profile
     u = np.linspace(0, 1, n_samples)  # generate N equally spaced samples for each line along (0, 1)
@@ -91,14 +91,19 @@ def find_edge_points(
     min_contrast: float = 40.0,
 ) -> tuple[NDArray[float64], NDArray[bool_]]:
     """
-    samples: (4, n_samples, n_steps, 2) array of pixel locations of each sample
-    profiles: (4, n_samples, n_steps) array of brightness values at each sample
-    n_level: number of pixels at each end of the profile to use for computing light and dark levels
+    finds where each brightness profile crosses halfway between its light and dark levels.
+    every profile must run from white to black (light end first).
+
+    samples: (..., n_steps, 2) pixel locations of each sample, e.g. (4, n_samples, n_steps, 2)
+        from edge_profiles or (N, n_steps, 2) from profile.sample_profiles
+    profiles: (..., n_steps) brightness values at each sample
+    n_level: number of samples at each end of the profile used for the light and dark levels
+        (4 samples at 0.25 px steps = 1 px)
     min_contrast: minimum difference between light and dark levels to consider a valid edge
 
     returns:
-        points: (4, n_samples, 2) array of edge pixel locations from each profile
-        valid: (4, n_samples) boolean array indicating which points in the profile are valid
+        points: (..., 2) edge pixel location from each profile
+        valid: (...) boolean array indicating which profiles found a valid edge
     """
 
     # compute light and dark levels from the ends of each profile
@@ -126,7 +131,6 @@ def find_edge_points(
     points = x0 + frac[..., None] * (x1 - x0)
 
     valid = found & (light - dark > min_contrast)
-    print(points)
     return points, valid
 
 

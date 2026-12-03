@@ -24,12 +24,12 @@ def generate_tag(tag_id: int) -> NDArray[np.bool_]:
 
 def tag_corner_points(tag_id: int) -> NDArray[float64]:
     """
-    returns the (x, y) coordinates of all corners of a tag in cell units.
-    origin is at the center of the tag, +X is right and +Y is down
-    the padded 10x10 tag has indicies -5...5 and the black tag has -4...4
+    returns the (x, y) coordinates of all corners of a tag, in meters (taken from LATTICE).
+    origin is at the center of the tag, +X is right and +Y is down.
+    in cell units the padded 10x10 tag spans -5...5 and the black square -4...4.
     """
     corner_matrix = tag_corner_matrix(tag_id)  # (9,9) bool. True when lattice point is tag corner
-    corner_mask = corner_matrix.ravel()  # (81, 1) boolean mask for tag corners
+    corner_mask = corner_matrix.ravel()  # (81,) boolean mask for tag corners
 
     # return an (N, 2) array of corner points, where N is the number of corners in this tag
     return LATTICE[corner_mask]

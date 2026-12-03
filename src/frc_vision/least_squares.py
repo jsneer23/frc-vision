@@ -7,15 +7,15 @@ from numpy.typing import NDArray
 
 def fit_line_tls(P: NDArray[float64]) -> NDArray[float64]:
     """
-    given a list of points, fit a line using total least squares and return
-    the normal line to the tls fit and the centroid.
+    given a list of points, fit a line using total least squares and return it as a
+    homogeneous line (n_x, n_y, -c . n): unit normal n, through the centroid c.
     """
     # ordinary least squares isn't correct choice. it can break down when fitting
-    # vetrical lines. plus, we're interested in minimizing the errors normal to the
+    # vertical lines. plus, we're interested in minimizing the errors normal to the
     # fit line, not vertical from it. so we use total least squares and solve with svd
 
     # in a total least squares regression, the fitted line passes through the
-    # centroid of the data, where the centroid is the the point represented by
+    # centroid of the data, where the centroid is the point represented by
     # the means of each coordinate.
     c = P.mean(axis=0)
 
@@ -98,7 +98,7 @@ def fit_sides(
         # see https://en.wikipedia.org/wiki/Median_absolute_deviation
         mad = np.median(np.abs(d[used[k]] - np.median(d[used[k]])))
 
-        # set floor to min_sigma so very tight or idential residuals can't shrink sigma to 0
+        # set floor to min_sigma so very tight or identical residuals can't shrink sigma to 0
         sigma = max(1.4826 * mad, min_sigma)
 
         # only keep points whose residuals are within outlier_k * sigmas from the line
@@ -194,7 +194,7 @@ def main() -> None:
     ax1.set_ylim(ylim)
     ax1.set_aspect("equal")
     ax1.legend(loc="lower right", fontsize=8)
-    ax1.set_title("edge points (colour = side) and fitted lines")
+    ax1.set_title("edge points (color = side) and fitted lines")
     ax1.set_xlabel("u (px)")
     ax1.set_ylabel("v (px)")
 
