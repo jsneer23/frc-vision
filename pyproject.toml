@@ -118,3 +118,8 @@ reportUnknownMemberType = "none"
 reportUnknownArgumentType = "none"
 reportUnknownVariableType = "none"
 
+[dependency-groups]
+dev = [
+    "ruff>=0.17.6",
+]
+
