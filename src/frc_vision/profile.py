@@ -301,7 +301,7 @@ def measure_edge_points(
     half_width: float | None = None,
 ) -> EdgePoints:
     """
-    finds edge points along every visible edge of a tag (roadmap step 1).
+    finds edge points along every visible edge of a tag
 
     places profiles about spacing_px apart along each projected edge segment, keeps the ones
     that fit (max_half_width >= half_width), reads the image along them and finds where each

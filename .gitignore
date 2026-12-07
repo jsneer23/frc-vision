@@ -28,3 +28,7 @@ data/
 # OS cruft
 .DS_Store
 Thumbs.db
+
+# slides
+slides/
+slides/.quarto

@@ -1,5 +1,5 @@
 """
-How accurate is H0, and how accurate does it need to be? (roadmap step 1a, steps 6-7)
+How accurate is H0?
 
 cell 1: corner noise -> H0 error at points inside and outside the black square
 cell 2: the real chain, rough corners -> outer-edge refinement -> H0

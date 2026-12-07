@@ -1,13 +1,12 @@
 """
-How accurate are the edge points from measure_edge_points? (roadmap step 1 check)
+How accurate are the edge points from measure_edge_points?
 
 for each pose: render tag 7, add sensor noise, plan from a slightly wrong H0 (true corners plus
 0.1 px noise, as from the outer-edge refinement), measure edge points, and take each point's
 signed perpendicular distance to the TRUE image line of the tag line it carries.
 
-split by outer vs interior edges, by profile half-width (the frame's choice vs forced 2 px), and
-by distance from the nearest corner. tells us whether interior edges are as good as outer ones
-before step 2 mixes them in one fit.
+split analysis by outer vs interior edges, by profile half-width, and by distance from the nearest
+corner to find out whether interior edges are as good as outer ones.
 """
 
 # %%

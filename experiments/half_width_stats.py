@@ -1,5 +1,5 @@
 """
-How much does a fixed profile half-width cost? (roadmap step 1 d)
+How much does a fixed profile half-width cost?
 
 for each pose: profiles placed every ~1 px along the projected edge segments, the fraction
 whose max_hw is >= hw for a few hw values, the per-frame choice, and what limits the profiles

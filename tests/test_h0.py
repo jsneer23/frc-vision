@@ -99,6 +99,6 @@ def test_single_cross_product_misses_bowtie() -> None:
 
 def test_cyclic_shift_is_not_detectable() -> None:
     # documents the limit: a shifted start is still a clockwise convex quad, so geometry alone
-    # can't tell it's rotated 90°. only the decoded tag orientation can (roadmap step 7).
+    # can't tell it's rotated 90°. only the decoded tag orientation can
     c = project_all(make_H(0, 0, 0), TAG_CORNERS_M)
     h0_from_corners(c[CYCLIC])  # no error
