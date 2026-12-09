@@ -33,7 +33,6 @@ Thumbs.db
 slides/.quarto/
 slides/.jupyter_cache/
 slides/*_files/
-slides/*.pdf
 slides/*.tex
 !slides/preamble.tex
 slides/*.log
