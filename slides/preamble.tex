@@ -1,0 +1,10 @@
+\usepackage{tikz}
+\usepackage{arydshln}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds}
+\tikzset{
+  stage/.style={draw, rounded corners=2pt, fill=white, align=center,
+                minimum height=11mm, text width=18.5mm, inner sep=2pt, font=\footnotesize},
+  flow/.style={-{Stealth[length=2.2mm]}, thick},
+  group/.style={draw=#1!60, fill=#1!8, rounded corners=4pt, inner sep=2.5mm},
+  grouplabel/.style={font=\scriptsize\bfseries, text=#1!70!black, anchor=south west},
+}

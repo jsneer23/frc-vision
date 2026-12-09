@@ -10,13 +10,13 @@ import numpy as np
 from numpy import float64
 from numpy.typing import NDArray
 
+from frc_vision.corner_homography import make_H, project_all
 from frc_vision.edge_profiles import edge_profiles, find_edge_points
-from frc_vision.geometry import TAG_CORNERS_M, C
-from frc_vision.homography import make_H, project_all
 from frc_vision.least_squares import fit_sides, intersect_sides
 from frc_vision.profile import h0_from_corners
 from frc_vision.render import add_noise, compose_frame, render_tag
 from frc_vision.tag import generate_tag
+from frc_vision.tag_geometry import TAG_CORNERS_M, C
 
 # (label, (roll, pitch, yaw), t)
 POSES = [

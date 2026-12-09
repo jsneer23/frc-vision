@@ -121,6 +121,7 @@ reportUnknownVariableType = "none"
 
 [dependency-groups]
 dev = [
+    "jupyter-cache>=1.0.1",
     "ruff>=0.17.6",
 ]
 

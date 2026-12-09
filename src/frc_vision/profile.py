@@ -5,11 +5,11 @@ import numpy as np
 from numpy import float64
 from numpy.typing import NDArray
 
+from frc_vision.corner_homography import dlt, project_all
 from frc_vision.edge_profiles import find_edge_points
-from frc_vision.geometry import TAG_CORNERS_CELLS
-from frc_vision.homography import dlt, project_all
 from frc_vision.render import Patch
 from frc_vision.tag_edges import TagEdges
+from frc_vision.tag_geometry import TAG_CORNERS_CELLS
 
 
 def corner_turns(corners: NDArray[float64]) -> NDArray[float64]:

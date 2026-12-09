@@ -137,10 +137,10 @@ def find_edge_points(
 def main() -> None:
     from matplotlib import pyplot as plt
 
-    from frc_vision.geometry import S
-    from frc_vision.homography import make_H, project_all
+    from frc_vision.corner_homography import make_H, project_all
     from frc_vision.render import add_noise, compose_frame, render_tag
     from frc_vision.tag import generate_tag
+    from frc_vision.tag_geometry import S
 
     rng = np.random.default_rng(2791)
     cells = generate_tag(7)
@@ -151,9 +151,9 @@ def main() -> None:
 
     border = np.array([(-S, -S), (S, -S), (S, S), (-S, S)])
     true_corners = project_all(H_true, border)
-    corners = true_corners + rng.normal(0.0, 1.0, size=(4, 2))
+    est_corners = true_corners + rng.normal(0.0, 1.0, size=(4, 2))
 
-    samples, profiles, s = edge_profiles(noisy, corners)
+    samples, profiles, s = edge_profiles(noisy, est_corners)
 
     points, valid = find_edge_points(samples, profiles)
 
@@ -173,7 +173,9 @@ def main() -> None:
     )
     profile_lines[0].set_label("profiles")  # 80 lines: label only one so the legend lists it once
     ax1.scatter(starts_[:, 0], starts_[:, 1], s=4, c="yellow", label="profile start (outside)")
-    ax1.scatter(corners[:, 0], corners[:, 1], s=30, marker="x", c="red", label="rough corners")
+    ax1.scatter(
+        est_corners[:, 0], est_corners[:, 1], s=30, marker="x", c="red", label="rough corners"
+    )
     ax1.scatter(
         true_corners[:, 0], true_corners[:, 1], s=30, marker="+", c="blue", label="true corners"
     )

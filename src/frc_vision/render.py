@@ -1,13 +1,14 @@
 from dataclasses import dataclass
 
+import cv2
 import numpy as np
 from matplotlib import pyplot as plt
 from numpy import bool_, float64
 from numpy.typing import NDArray
 
-from frc_vision.geometry import N_CELLS, C, S
-from frc_vision.homography import make_H, project_all
+from frc_vision.corner_homography import make_H, project_all
 from frc_vision.tag import generate_tag
+from frc_vision.tag_geometry import N_CELLS, C, S
 
 
 @dataclass
@@ -114,6 +115,31 @@ def render_tag(
         pixels[r0:r1] = sub.reshape(r1 - r0, F, w, F).mean(axis=(1, 3))
 
     return Patch(pixels, u0, v0)
+
+
+def add_blur(patch: Patch, sigma: float) -> Patch:
+    """
+    lens blur: convolves the image with a round Gaussian of standard deviation sigma px.
+
+    a real lens spreads each point of light over a small spot (its point spread function), so a
+    sharp edge becomes a smooth ramp a few sigma wide. a Gaussian is the usual stand-in for that
+    spot. apply it to the whole frame after compose_frame and before add_noise, the order it
+    happens in a camera: the lens blurs the light, then the sensor adds noise. blurring a single
+    patch instead would cut the blur off at the patch's edges.
+
+    sigma = 0 returns the image unchanged.
+    """
+    if sigma < 0:
+        raise ValueError(f"sigma must be >= 0, got {sigma}")
+    if sigma == 0:
+        return patch
+
+    # ksize (0, 0) lets OpenCV pick a kernel wide enough for sigma (about +-3 sigma).
+    # BORDER_REPLICATE extends the edge pixels outward, so the frame's edges don't darken
+    blurred = cv2.GaussianBlur(
+        patch.pixels, (0, 0), sigmaX=sigma, sigmaY=sigma, borderType=cv2.BORDER_REPLICATE
+    )
+    return Patch(np.asarray(blurred, dtype=float64), patch.u0, patch.v0)
 
 
 def add_noise(patch: Patch, sigma: float, rng: np.random.Generator) -> Patch:

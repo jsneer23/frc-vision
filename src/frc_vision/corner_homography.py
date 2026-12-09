@@ -4,7 +4,7 @@ homography related functions including:
     make_H - makes a "true" homography matrix for projecting known position onto camera
     project - projects a point onto the camera given a homography
     project_all - projects a sequence of points onto the camera
-    dlt - given tag points and image points, computes an estimated homography H_est
+    dlt - given 4 tag corner points and corresponding image points, computes an estimated homography
 """
 
 import numpy as np

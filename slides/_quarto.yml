@@ -1,0 +1,8 @@
+format:
+  beamer:
+    aspectratio: 169
+    theme: Boadilla
+    slide-level: 2
+    include-in-header: preamble.tex
+execute:
+  cache: true

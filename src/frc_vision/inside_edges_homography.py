@@ -71,21 +71,21 @@ d = l^Tp / |(l_1, l_2)|
 
 but like before this is non-linear in our input G.
 
-d(θ + δ) ≈ d(θ) + ∇d · δ = d(θ) + J δ
+d_i(θ + δ) ≈ d_i(θ) + ∇d_i · δ_i = d(θ) + J δ
 
 lets compute the detivative of d. recalling that l = (G^TL), that l_1 and l_2 are the first
 two components of l, and that g_jk is the jk entry of G, there are two partials: ∂d/∂l_k and
 ∂l_k/∂g_jk.
 
 begin with irst partial. set d = f(x) / g(x) where f(x) = l^Tp and g(x) = |(l_1, l_2)| =
-(l_1^2 _ l_2^2)^(1/2). for ease of notation let g(x) = n.
+(l_1^2 + l_2^2)^(1/2). for ease of notation let g(x) = n.
 
 ∂f/∂l_k = p_k (the kth coordinate of image point p)
-∂g/∂l_k = (1/2n) * 2l_k = l_k / n
+∂g/∂l_k = (1/2n) * 2l_k = l_k / n for k = 1,2 and 0 for k = 3
 
 apply the quotient rule where d = l^Tp / n like before and m_k = l_k / n
 
-∂d/∂l_k = (p_k * n + l^Tp * l_k / n) ^ n^2
+∂d/∂l_k = (p_k * n - l^Tp * l_k / n) ^ n^2
         = (p_k - d m_k) / n
 
 now for the second partial ∂l_k/∂g_jk. each entry of l = G^TL is
@@ -123,8 +123,9 @@ def hartley_transform(points: NDArray[float64]) -> NDArray[float64]:
 
     image coordinates are hundreds of px while the tag lines' entries are {-4,...,4}, so the
     columns of the fit matrix would differ in scale by orders of magnitude. some entries of
-    G = [g11...g32] would be on the order of 10 and others would be on the order of .0003 and
-    so the constraint |g| = 1 penalizes the larger ones more than the smaller ones.
+    G = [g11...g33] would be on the order of 10 and others would be on the order of .0003 and
+    so the constraint |g| = 1 treats a change of .001 as equally costly despite some entries of
+    g moving the line much fruther in the image frame than others.
 
     the matrix that scales and centers is
     T = [ s  0  -s*c[0]
@@ -161,7 +162,7 @@ def _check_lines(lines: NDArray[float64]) -> None:
 
 def _svd_fit_normalized(p: NDArray[float64], lines: NDArray[float64]) -> NDArray[float64]:
     """
-    the SVD fit Ag = 0 where g = [g11...g32] and L^T G p = l^Tp is a row of Ag.
+    the SVD fit Ag = 0 where g = [g11...g33] and L^T G p = l^Tp is a row of Ag.
 
     recall this minimzes residuals l^Tp = d * |(l_1, l_2)| instead of perpendicular residuals d
     """
@@ -178,7 +179,7 @@ def svd_homography(points: NDArray[float64], lines: NDArray[float64]) -> NDArray
 
     returns H: (3, 3) homography (cells -> pixels), normalized so H[2, 2] = 1.
 
-    this is the SVD fit Ag = 0 where g = [g11...g32] and L^T G p = l^Tp is a row of Ag.
+    this is the SVD fit Ag = 0 where g = [g11...g33] and L^T G p = l^Tp is a row of Ag.
     recall this minimzes residuals l^Tp = d * |(l_1, l_2)| instead of perpendicular residuals d
 
     points are hartley normalized before fit and then G is returned to scale and inverted to yield H
@@ -211,7 +212,7 @@ def perpendicular_residuals(
     p: (K, 3) homogeneous image points (third entry 1)
     lines: (K, 3) tag line of each point
 
-    returns (K, 1) vector of residuals perpendicular to image line
+    returns (K, ) vector of residuals perpendicular to image line
     """
     # lines = L^T so img line l = L^TG
     l = lines @ G  # (K, 3) image lines, not normalized  # noqa: E741
@@ -228,7 +229,7 @@ def jacobian(G: NDArray[float64], p: NDArray[float64], lines: NDArray[float64]) 
     ∂d/∂g_jk = L_j * (p_k - d m_k) / n
     l = G^TL = img_lines
     d = l^Tp
-    m = l / n
+    m = (l_1, l_2, 0) / n
     n = |(l_1, l_2)|
     """
     img_lines = lines @ G  # (K, 3)
@@ -316,12 +317,12 @@ def gauss_newton_homography(
 
 def main() -> None:
 
-    from frc_vision.geometry import TAG_CORNERS_CELLS, C
-    from frc_vision.homography import make_H, project_all
+    from frc_vision.corner_homography import make_H, project_all
     from frc_vision.profile import h0_from_corners, measure_edge_points
     from frc_vision.render import add_noise, compose_frame, render_tag
     from frc_vision.tag import generate_tag
     from frc_vision.tag_edges import tag_edges
+    from frc_vision.tag_geometry import TAG_CORNERS_CELLS, C
 
     def corner_error(H: NDArray[float64], H_true: NDArray[float64]) -> float:
         """mean px distance between the outer corners under H and under the truth."""

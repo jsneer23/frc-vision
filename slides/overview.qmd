@@ -1,0 +1,400 @@
+---
+title: "FRC April-Tag Localization Refinement"
+author: "Jack Sneeringer"
+institute: "Mentor, FRC 5507"
+---
+
+```{python}
+#| echo: false
+import sys
+from pathlib import Path
+import matplotlib.pyplot as plt
+
+sys.path.insert(0, str(Path.cwd().parent))
+
+%config InlineBackend.print_figure_kwargs = {"bbox_inches": None}
+LAYOUT = dict(left=0.07, right=0.98, top=0.9, bottom=0.12, wspace=0.25)
+```
+
+# Motivations
+
+## AI is driving software innovation and reducing vendor lock in
+
+- Quicker software iteration community wide
+  - New NAPA tag detector is a 36x speedup over the existing Decimate 2 detector
+- Possible to reverse engineer and/or custom patch device firmware
+  - e.x. custom camera firmware for better USB bus utilization
+- Easier to port existing code onto different hardware
+  - Photonvision exists only for ARM
+  - CUDA was probably beyond the skill of most (all) high school students
+
+## Hardware landscape is evolving
+
+- Many camera options (Arducam, Thrifty, Swift, etc.)
+- Processor options are wide (Raspberry, Orange, Rubik Pi, Jetson, Limelight, etc.)
+- Hobbyist market for vision systems (including SLAM cameras) has exploded
+- We're anticipating using a 3rd different coprocessor in 4 years
+
+## Motivations
+
+This project has 3 main goals:
+
+1. Understand tag pipeline from end to end
+2. Look for software improvements enabled by faster detection and AI coding skills
+3. Identify bottlenecks that could/should be eliminated by upgrading hardware
+
+# Homography Basics
+
+## Can Translate Between Coordinate Systems Using Change of Basis
+
+## Tag vs Camera Coordinate Systems
+
+```{python}
+#| echo: false
+from frc_vision.figures import plot_render_with_axes
+from frc_vision.tag import plot_tag_with_axes
+
+
+fig, (ax_tag, ax_render) = plt.subplots(1, 2, figsize=(10, 4.5))
+fig.subplots_adjust(**LAYOUT)
+plot_tag_with_axes(7, ax=ax_tag)
+plot_render_with_axes(ax=ax_render, full_frame=True)
+plt.show()
+```
+
+## Standard Camera Intrinsics/Extrinsics Homography Matrix Model
+
+- Pinhole camera model is beyond the scope of this talk
+- Idea: there exists some homography matrix $H$ that transforms points in the world (or tag) coordinates $(x,y)$ into the image coordinates $(u, v)$ the camera produces
+  - Extrinsics matrix: change of basis from tag coordinate system to image system
+  - Intrinsics matrix: camera calibration information (i.e. focal length)
+
+$$
+\underbrace{K}_{\text{intrinsics}}\,
+\underbrace{[\,r_1\; r_2\; t\,]}_{\text{extrinsics}}
+\begin{bmatrix}X\\Y\\1\end{bmatrix}
+= \underbrace{H}_{\text{homography}}
+\begin{bmatrix}X\\Y\\1\end{bmatrix}
+= s\begin{bmatrix}u\\v\\1\end{bmatrix}
+$$
+
+## Idea: Use Known Points to Solve for Unknown Homography Matrix Entries
+
+Given four image corner points $(u_i, v_i)$, their corresponding tag points $(x_i, y_i)$, and an unknown homography matrix $H$ we have the following system of equations, for some $\lambda$
+$$\begin{bmatrix}
+  h_{11} & h_{12} & h_{13} \\
+  h_{21}& h_{22} & h_{23 }\\
+  h_{31} & h_{32} & h_{33}
+\end{bmatrix}
+\begin{bmatrix}
+  x_i \\
+  y_i\\
+  1
+\end{bmatrix} = \lambda
+\begin{bmatrix}
+  u_i \\ 
+  v_i \\ 
+  1
+\end{bmatrix} \iff
+\begin{aligned}
+x_i h_{11} &+ y_i h_{12} &+ h_{13} &= \lambda u_i \\
+x_i h_{21} &+ y_i h_{22} &+ h_{23} &= \lambda v_i \\
+x_i h_{31} &+ y_i h_{32} &+ h_{33} &= \lambda
+\end{aligned}$$
+
+## Normalizing Homogeneous Coordinates Yields Two Equations
+
+Notice $\lambda$ appears in all equations and can be divided out (akin to normalizing the homogeneous coordinates)
+$$
+\begin{aligned}
+\frac{x_i h_{11} + y_i h_{12} + h_{13}}{x_i h_{31} + y_i h_{32} + h_{33}} &= u_i \\
+\frac{x_i h_{21} + y_i h_{22} + h_{23}}{x_i h_{31} + y_i h_{32} + h_{33}} &= v_i
+\end{aligned}
+$$
+These two equations can be rearranged
+$$
+\setlength{\arraycolsep}{1.5pt}
+\begin{array}{rrrrrrrrrr}
+x_i h_{11} & {}+ y_i h_{12} & {}+ h_{13} & & & & {}- u_i x_i h_{31} & {}- u_i y_i h_{32} & {}- u_i h_{33} & = 0 \\
+& & & x_i h_{21} & {}+ y_i h_{22} & {}+ h_{23} & {}- v_i x_i h_{31} & {}- v_i y_i h_{32} & {}- v_i h_{33} & = 0
+\end{array}
+$$
+
+## Homography equations generate rows for DLT matrix A
+
+Using four corner points to generate eight equations, we can construct our DLT matrix $A$ (an $8x9$ matrix) such that $Ah = 0$ for our column vector of unknown homography entries $h = (h_{11}, h_{12}, \ldots, h_{33}) $. Clearly $h$ is in the null space of $A$ and the solution is the smallest singular vector of $A$, computed by SVD.
+
+# Tag Fitting Improvement
+
+## April Tags Contain Many More Corners Than We Currently Use
+
+```{python}
+#| echo: false
+from frc_vision.tag import corners_histogram, plot_tag_with_corners
+
+fig, (ax_tag, ax_hist) = plt.subplots(1, 2, figsize=(10, 4.5))
+plot_tag_with_corners(7, ax=ax_tag)
+corners_histogram(ax=ax_hist)
+fig.subplots_adjust(**LAYOUT) 
+plt.show()
+```
+
+## 35% Improvement Over 4 Corner when ~N(0, 0.1px) Noise Added
+
+```{python}
+#| echo: false
+from experiments.internal_corners import corner_rmse, plot_noisy_tag
+import matplotlib.pyplot as plt
+import numpy as np
+from frc_vision.tag_geometry import OUTER_CORNER_IDX
+from frc_vision.tag import tag_corner_matrix
+
+fig, (ax_tag, ax_empty) = plt.subplots(1, 2, figsize=(10, 4.5))
+fig.subplots_adjust(**LAYOUT)  # same layout as the other tag slide
+ax_empty.axis("off")
+plt.sca(ax_tag)
+plot_noisy_tag()
+```
+```{python}
+#| echo: false
+#| output: asis
+from experiments.internal_corners import sweep_tags
+
+
+def row(label: str, n: int, rmse: float) -> str:
+    # % starts a comment in LaTeX, so escape it
+    return rf"{label} & {n} & {rmse:.4f} & {rmse / base:.0%} \\".replace("%", r"\%")
+
+
+tests = [
+    ("4 outer corners", OUTER_CORNER_IDX),
+    ("tag 7 corners", np.flatnonzero(tag_corner_matrix(7))),
+]
+rmses = [corner_rmse(idx) for _, idx in tests]
+base = rmses[0]  # the 4-corner RMSE everything is compared to
+rows = [row(name, len(idx), r) for (name, idx), r in zip(tests, rmses, strict=True)]
+
+# best, median and worst over tags 1-32
+tag_ids = list(range(1, 33))
+counts, sweep = sweep_tags(tag_ids)
+order = np.argsort(sweep)  # lowest RMSE first
+picks = [("best", order[0]), ("median", order[len(order) // 2]), ("worst", order[-1])]
+rows.append(r"\hdashline\noalign{\vskip 2pt}")
+rows += [row(f"{label} (tag {tag_ids[k]})", counts[k], sweep[k]) for label, k in picks]
+
+print("```{=latex}")
+print(r"\begin{tikzpicture}[remember picture, overlay]")
+print(r"\node[font=\small, align=center] at ([xshift=0.25\paperwidth, yshift=-0.04\paperheight]current page.center) {")
+print(r"All Corner Homography Fit, 1000 samples\\[4pt]")
+print(r"\begin{tabular}{lrrr}")
+print(r"\toprule")
+print(r"point set & $N$ & RMSE (px) & vs 4-corner \\")
+print(r"\midrule")
+print("\n".join(rows))
+print(r"\bottomrule")
+print(r"\end{tabular}};")
+print(r"\end{tikzpicture}")
+print("```")
+```
+
+## Lots of Reasons to be Skeptical of Last Result
+
+- Principle is good: more points for estimation improves fit
+- Existing outside corner estimates are already summary information from sampling many image points
+- Assumes corner points individually estimated
+  - there are 49 possible internal corners but only 7+7=14 "lines" of information
+  - fitting by points double counts some lines
+- Assumes estimates share no uniform bias
+  - not true if tag is near perfectly vertical in the image frame or if there is motion blur
+
+## Corner Points Already Computed With Edge Profiling
+
+```{python}
+#| echo: false
+from frc_vision.figures import plot_profiles
+
+fig, (ax_img, ax_prof) = plt.subplots(1, 2, figsize=(10, 4.5))
+fig.subplots_adjust(**LAYOUT)
+plot_profiles(ax_img, ax_prof)
+plt.show()
+```
+
+## Existing Total Least Squares Fit Removes Nearly All Noise
+
+```{python}
+#| echo: false
+from frc_vision.figures import plot_side_fits
+
+fig, (ax_img, ax_zoom) = plt.subplots(1, 2, figsize=(10, 4.5))
+fig.subplots_adjust(**LAYOUT)
+plot_side_fits(ax_img, ax_zoom)
+plt.show()
+```
+
+## Idea: Fit New DLT matrix on Every Edge Profile Point
+
+- A few ways to attack this problem, but some are less optimal
+  - No reason to calculate internal points, because they contain duplicate knowledge
+  - Could fit 7x7 grid of lines but it will disguise which lines have more edge points
+- Idea: what if we fit a DLT matrix A with many edge profile points instead of a corner point
+  - Jointly fits all data points without an intermediate step
+  - Can still be solved with SVD
+
+
+## Project Precomputed Edges Into Image And Profile
+
+:::: {.columns}
+
+::: {.column width="50%"}
+```{python}
+#| echo: false
+from frc_vision.tag_edges import plot_tag_edges
+
+fig, ax = plt.subplots(figsize=(5, 4.5))
+fig.subplots_adjust(left=0.14, right=0.84, top=0.9, bottom=0.12)  # = LAYOUT's left panel
+plot_tag_edges(7)
+plt.show()
+```
+:::
+
+::: {.column width="50%"}
+\vspace{2em}
+- Each profiled edge point $p_i = (u_i, v_i, 1)$ lies on a known tag line $L$
+  - $L = (1, 0, -k)$ for $X = k$
+  - $L = (0, 1, -k)$ for $Y = k$
+- Projection of image point onto tag is $Gp$
+- Equation of a point on a line gives $L^TGp = 0$
+- Rearrange yields $(G^TL)^Tp = 0$, which means $l = G^TL$ is the equation of the edge in the image
+:::
+
+::::
+
+## Can't Solve Same System of Equations As Before
+
+- A profile along a vertical edge in the image gives you one estimate $(u_i, v_i)$ for a coordinate on the edge $X=k$ in the image frame
+- Profile says nothing about how far up/down the point $(u_i, v_i)$ is in the tag coordinate system
+  - i.e. no corresponding $Y$ value
+- Now we have three known quantities: $(u_i, v_i)$ and $X=k$ to build DLT equation
+- Problem: $(x_i, y_i)$ both appear in every equation, but we only have an estimate for one of them
+$$
+\newcommand{\xr}{\textcolor{red}{x_i}}
+\newcommand{\yr}{\textcolor{blue}{y_i}}
+\setlength{\arraycolsep}{1.5pt}
+\begin{array}{rrrrrrrrrr}
+\xr h_{11} & {}+ \yr h_{12} & {}+ h_{13} & & & & {}- u_i \xr h_{31} & {}- u_i \yr h_{32} & {}- u_i h_{33} & = 0 \\
+& & & \xr h_{21} & {}+ \yr h_{22} & {}+ h_{23} & {}- v_i \xr h_{31} & {}- v_i \yr h_{32} & {}- v_i h_{33} & = 0
+\end{array}
+$$
+
+## Idea: Solve for G = $H^{-1}$
+
+- Homographies work both ways
+  - Currently: take points in tag coordinates and project them onto the image
+  - Inverse: take points in image coordinates and project them onto the tag!
+- New homography $G[u, v, 1] = \lambda[x, y, 1]$ and DLT $Ag = 0$ where $g = [g_{11}, \ldots, g_{33}]$
+- Add one equation to DLT per profiled edge point, depending on orientation of edge
+
+$$
+\newcommand{\xr}{\textcolor{red}{x_i}}
+\newcommand{\yr}{\textcolor{blue}{y_i}}
+\setlength{\arraycolsep}{1.5pt}
+\begin{array}{rrrrrrrrrr}
+u_i g_{11} & {}+ v_i g_{12} & {}+ g_{13} & & & & {}- \xr u_i g_{31} & {}- \xr v_i g_{32} & {}- \xr g_{33} & = 0 \\
+& & & u_i g_{21} & {}+ v_i g_{22} & {}+ g_{23} & {}- \yr u_i g_{31} & {}- \yr v_i g_{32} & {}- \yr g_{33} & = 0
+\end{array}
+$$
+
+- Notice these equations are exactly the equations for an image point on the tag line projected into the image
+- Namely, $l^Tp = (G^TL)^Tp = 0$ with $L = (1, 0, -k)$ or $L = (0, 1, -k)$
+
+## Unfortunately Things Are Not Quite That Simple
+
+- SVD minimizes sum of square residuals, subject to $\|g\| = 1$. Given each row is $l^Tp$
+$$
+\|Ag\|^2 = \sum_k (l_k^Tp_k)^2
+$$
+- Recall formula for distance from point $(x, y)$ to line $L = (A, B, C)$:
+$$
+d = \frac{A * x + B * y + C}{\sqrt{A^2 + B^2}} = \frac{l^Tp}{\|(l_1,l_2)\|}
+$$
+- Minimizing sum of square distances is non linear in $G$
+$$
+\sum_k d_k^2 = \sum_k \left( \frac{l_k^Tp_k}{\|((l_k)_1,(l_k)_2)\|} \right)^2
+$$
+
+## Forced to Minimize Distance Directly With Gauss-Newton
+
+- Linearize distance formula where $\theta = [g_{11}, \ldots, g_{32}]$ and $\nabla_g $ is a $1 \times 8$ vector
+$$
+d_i(\theta + \delta) \approx d_i(\theta) + \nabla_g\ d_i \cdot \delta
+$$
+
+- Vectorize formula where $d$ is $K \times 1$ and $J$ is $K \times 8$
+$$
+d =(\theta + \delta) = d + J\delta
+$$
+
+- Find $\delta$ to minimize $\|d + J\delta\|^2$
+$$
+\delta = (J^TJ)^{-1}J^Td
+$$
+
+
+# Pipeline Exploration
+
+## Our 2026 Tag Pipeline
+
+```{=latex}
+\begin{center}
+\begin{tikzpicture}[node distance=5mm and 4.5mm]
+  % row 1: camera, the USB link, then the coprocessor's first stages
+  \node[stage] (cam) {Camera\\\scriptsize OV9281};
+  \node[stage, right=of cam] (enc) {Encode\\\scriptsize MJPEG};
+  \node[stage, right=21mm of enc] (dec) {Decode\\\scriptsize MJPEG (software)};
+  \node[stage, right=of dec] (gray) {Convert\\\scriptsize BGR $\to$ gray};
+  \node[stage, right=of gray] (det) {Detect Tags\\\scriptsize Decimate 2};
+  % row 2, right to left
+  \node[stage, below=12mm of det] (pose) {Pose\\\scriptsize solvePnP};
+  \node[stage, left=of pose] (nt) {Publish\\\scriptsize NetworkTables};
+  \node[stage, below=12mm of enc] (robot) {Fuse Pose\\\scriptsize swerve estimator};
+
+  \draw[flow] (cam) -- (enc);
+  \draw[flow] (enc) -- node[above, font=\scriptsize, align=center] {USB 2.0\\480 Mbit/s} (dec);
+  \draw[flow] (dec) -- (gray);
+  \draw[flow] (gray) -- (det);
+  \draw[flow] (det) -- (pose);
+  \draw[flow] (pose) -- (nt);
+  \draw[flow] (nt) -- node[above, font=\scriptsize] {ethernet} (robot);
+
+  % where each stage runs
+  \begin{scope}[on background layer]
+    \node[group=blue,   fit=(cam)(enc)] (gcam) {};
+    \node[group=orange, fit=(dec)(det)(pose)(nt)] (gpi) {};
+    \node[group=gray,   fit=(robot)] (grio) {};
+  \end{scope}
+  \node[grouplabel=blue]   at (gcam.north west) {camera};
+  \node[grouplabel=orange] at (gpi.north west)  {coprocessor (Rubik Pi), one thread per camera};
+  \node[grouplabel=gray]   at (grio.north west) {roboRIO};
+\end{tikzpicture}
+\end{center}
+```
+
+## Current Pipeline Is Not Ideal
+
+- Raw image too large for USB 2.0 bus transfer maxes out at 10 fps 
+  - Robot is moving upwards of 18 inches every frame
+- Forced to compress image into smaller format
+  - Ideally compression would scale with available bus bandwidth
+  - Arducam MJPEG encoding only uses \< \~30% of USB 2.0 availability
+- JPEG compression is lossy and harms pose estimation accuracy
+
+## Limitations
+
+```{=html}
+<!-- 
+    how much data is getting per image? per second?
+    how much data is the bus capable of transmitting?
+    how long does it take to decode the image?
+    how long does it take to find the robot pose and publish to network tables?
+-->
+```

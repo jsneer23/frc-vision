@@ -1,3 +1,7 @@
+"""
+computes all edges in a tag for use in the inside edges homography fit
+"""
+
 from dataclasses import dataclass
 from functools import cache
 from itertools import pairwise

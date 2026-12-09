@@ -30,5 +30,15 @@ data/
 Thumbs.db
 
 # slides
-slides/
-slides/.quarto
+slides/.quarto/
+slides/.jupyter_cache/
+slides/*_files/
+slides/*.pdf
+slides/*.tex
+!slides/preamble.tex
+slides/*.log
+slides/*.aux
+slides/*.nav
+slides/*.out
+slides/*.snm
+slides/*.toc

@@ -3,9 +3,10 @@ from matplotlib import pyplot as plt
 from numpy import float64, int_
 from numpy.typing import NDArray
 
-from frc_vision.geometry import LATTICE, OUTER_CORNER_IDX, TAG_CORNERS_M
-from frc_vision.homography import dlt, make_H, project_all
-from frc_vision.tag import tag_corner_matrix
+from frc_vision.corner_homography import dlt, make_H, project_all
+from frc_vision.render import compose_frame, render_tag
+from frc_vision.tag import generate_tag, tag_corner_matrix
+from frc_vision.tag_geometry import LATTICE, OUTER_CORNER_IDX, TAG_CORNERS_M
 
 # true corners
 H_true = make_H(30, 5, 1)
@@ -96,6 +97,32 @@ def all_tag_test(plot: bool = False, T: int = 1000) -> str:
     return sweep_summary(tag_ids, counts, rmses, base)
 
 
+def plot_noisy_tag() -> None:
+    TAG_ID, SIGMA = 7, 0.1
+    H_true = make_H(
+        0, 5, 35, t=np.array([0, 0, 0.5])
+    )  # same pose as internal_corners (meters -> px)
+    frame = compose_frame([render_tag(H_true, generate_tag(TAG_ID))])
+
+    # one draw of the same noise internal_corners uses, in px
+    idx = np.flatnonzero(tag_corner_matrix(TAG_ID))
+    rng = np.random.default_rng(2791)
+    noisy = project_all(H_true, LATTICE[idx]) + rng.normal(0.0, SIGMA, size=(81, 2))[idx]
+
+    # the renderer centers pixel (u, v) at (u, v), which is imshow's default
+    plt.imshow(frame.pixels, cmap="gray", vmin=0, vmax=255, interpolation="nearest")
+    plt.scatter(noisy[:, 0], noisy[:, 1], s=8, c="red")
+
+    # crop to the tag plus a 20 px margin (y axis flipped so +v points down)
+    outer = project_all(H_true, TAG_CORNERS_M)
+    center = (outer.max(axis=0) + outer.min(axis=0)) / 2
+    half = (outer.max(axis=0) - outer.min(axis=0)).max() / 2 + 20  # 20 px margin
+    plt.xlim(center[0] - half, center[0] + half)
+    plt.ylim(center[1] + half, center[1] - half)  # flipped so +v points down
+    plt.title(rf"corner noise  $\sigma$ = {SIGMA} px")
+    plt.show()
+
+
 def main() -> None:
     tag_id = 7
     corner_matrix = tag_corner_matrix(tag_id)
@@ -115,6 +142,8 @@ def main() -> None:
 
     print()
     print(all_tag_test())
+
+    plot_noisy_tag()
 
 
 if __name__ == "__main__":
