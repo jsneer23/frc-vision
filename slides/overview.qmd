@@ -122,7 +122,8 @@ $$
 
 ## Homography equations generate rows for DLT matrix A
 
-Using four corner points to generate eight equations, we can construct our DLT matrix $A$ (an $8x9$ matrix) such that $Ah = 0$ for our column vector of unknown homography entries $h = (h_{11}, h_{12}, \ldots, h_{33}) $. Clearly $h$ is in the null space of $A$ and the solution is the smallest singular vector of $A$, computed by SVD.
+- Using four corner points to generate eight equations, construct DLT matrix $A$ (an $8x9$ matrix) such that $Ah = 0$ for our column vector of unknown homography entries $h = (h_{11}, h_{12}, \ldots, h_{33})$. 
+- Clearly $h$ is in the null space of $A$ and the solution is the smallest singular vector of $A$, computed by SVD.
 
 # Tag Fitting Improvement
 
@@ -324,21 +325,22 @@ $$
 
 ## Forced to Minimize Distance Directly With Gauss-Newton
 
-- Linearize distance formula where $\theta = [g_{11}, \ldots, g_{32}]$ and $\nabla_g $ is a $1 \times 8$ vector
+- Linearize distance formula where $\theta = [g_{11}, \ldots, g_{32}]$ and $\nabla_g$ is a $1 \times 8$ vector (with $g_{33}$ fixed at $1$)
 $$
 d_i(\theta + \delta) \approx d_i(\theta) + \nabla_g\ d_i \cdot \delta
 $$
 
-- Vectorize formula where $d$ is $K \times 1$ and $J$ is $K \times 8$
+- Vectorize formula by stacking all profile points so that $d$ is $K \times 1$ and $J$ is $K \times 8$
 $$
 d =(\theta + \delta) = d + J\delta
 $$
 
 - Find $\delta$ to minimize $\|d + J\delta\|^2$
 $$
-\delta = (J^TJ)^{-1}J^Td
+\delta = -(J^TJ)^{-1}J^Td
 $$
 
+- Repeat iterative update step $\theta \leftarrow \theta + \delta$ until convergence
 
 # Pipeline Exploration
 
