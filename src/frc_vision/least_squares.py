@@ -144,9 +144,8 @@ def intersect_sides(lines: NDArray[float64]) -> NDArray[float64]:
 def main() -> None:
     import matplotlib.pyplot as plt
 
-    from frc_vision.corner_homography import make_H, project_all
-    from frc_vision.edge_profiles import edge_profiles, find_edge_points
-    from frc_vision.render import add_noise, compose_frame, render_tag
+    from frc_vision.profile import edge_profiles, find_edge_points
+    from frc_vision.render import add_noise, compose_frame, make_H, project_all, render_tag
     from frc_vision.tag import generate_tag
     from frc_vision.tag_geometry import S
 

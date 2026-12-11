@@ -10,8 +10,6 @@ that fail at hw = 3. uses the true homography: planning only needs H0 to
 # %%
 import numpy as np
 
-from frc_vision.geometry import C
-from frc_vision.homography import make_H, project_all
 from frc_vision.profile import (
     HALF_WIDTH_LIMITS,
     choose_half_width,
@@ -19,7 +17,9 @@ from frc_vision.profile import (
     min_cell_px,
     profile_geometry,
 )
+from frc_vision.render import make_H, project_all
 from frc_vision.tag_edges import tag_edges
+from frc_vision.tag_geometry import C
 
 TAG_ID = 7
 HALF_WIDTHS = [2.0, 3.0, 4.0]

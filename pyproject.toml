@@ -8,12 +8,14 @@ authors = [
 ]
 requires-python = ">=3.13"
 dependencies = [
+    "datasets>=5.2.0",
     "ipykernel>=7.4.0",
     "jupyter>=1.1.1",
     "matplotlib>=3.11.2",
     "napa-vision>=0.5.1",
     "numpy>=2.5.4",
     "opencv-python>=5.0.0.93",
+    "pupil-apriltags>=1.0.4.post11",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
     "robotpy-apriltag>=2026.2.2",

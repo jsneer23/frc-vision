@@ -10,11 +10,10 @@ import numpy as np
 from numpy import float64
 from numpy.typing import NDArray
 
-from frc_vision.corner_homography import make_H, project_all
-from frc_vision.edge_profiles import edge_profiles, find_edge_points
+from frc_vision.corner_homography import _fit_corner_homography  # type: ignore
 from frc_vision.least_squares import fit_sides, intersect_sides
-from frc_vision.profile import h0_from_corners
-from frc_vision.render import add_noise, compose_frame, render_tag
+from frc_vision.profile import edge_profiles, find_edge_points
+from frc_vision.render import add_noise, compose_frame, make_H, project_all, render_tag
 from frc_vision.tag import generate_tag
 from frc_vision.tag_geometry import TAG_CORNERS_M, C
 
@@ -59,7 +58,7 @@ for name, angles, t in POSES:
     errors = np.empty((TRIALS, len(POINTS)))
     for i in range(TRIALS):
         corners = corners_true + rng.normal(0.0, SIGMA, size=(4, 2))
-        H_cells = h0_from_corners(corners)
+        H_cells = _fit_corner_homography(corners)
         errors[i] = point_errors(H_cells, H_true)
 
     print_table(f"{name}: corner noise sigma = {SIGMA} px per coordinate", errors)
@@ -88,7 +87,7 @@ for name, angles, t in POSES:
         lines, _, _ = fit_sides(points, valid)
         refined = intersect_sides(lines)
 
-        H_cells = h0_from_corners(refined)
+        H_cells = _fit_corner_homography(refined)
         errors[i] = point_errors(H_cells, H_true)
         corner_err[i] = np.linalg.norm(refined - corners_true, axis=1)
 

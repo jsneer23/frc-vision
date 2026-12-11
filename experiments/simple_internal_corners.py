@@ -3,8 +3,8 @@ from matplotlib import pyplot as plt
 from numpy import float64, int_
 from numpy.typing import NDArray
 
-from frc_vision.corner_homography import dlt, make_H, project_all
-from frc_vision.render import compose_frame, render_tag
+from frc_vision.corner_homography import dlt
+from frc_vision.render import compose_frame, make_H, project_all, render_tag
 from frc_vision.tag import generate_tag, tag_corner_matrix
 from frc_vision.tag_geometry import LATTICE, OUTER_CORNER_IDX, TAG_CORNERS_M
 

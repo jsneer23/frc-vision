@@ -115,6 +115,10 @@ import numpy as np
 from numpy import float64
 from numpy.typing import NDArray
 
+from frc_vision.profile import measure_edge_points
+from frc_vision.render import Patch
+from frc_vision.tag_edges import tag_edges
+
 
 def hartley_transform(points: NDArray[float64]) -> NDArray[float64]:
     """
@@ -247,7 +251,7 @@ class GaussNewtonReport:
     converged: bool  # the last step was below tol (or no step could improve the fit)
 
 
-def gauss_newton_homography(
+def _fit_gauss_newton_homography(
     points: NDArray[float64],
     lines: NDArray[float64],
     H_init: NDArray[float64] | None = None,
@@ -315,13 +319,20 @@ def gauss_newton_homography(
     return H / H[2, 2], report
 
 
+def all_edge_homography(img: Patch, tag_id: int, H_0: NDArray[float64]) -> NDArray[float64]:
+    edges = tag_edges(tag_id)
+    ep = measure_edge_points(img, edges, H_0)
+    homography, _ = _fit_gauss_newton_homography(ep.points, ep.lines)
+
+    return homography
+
+
 def main() -> None:
 
-    from frc_vision.corner_homography import make_H, project_all
-    from frc_vision.profile import h0_from_corners, measure_edge_points
-    from frc_vision.render import add_noise, compose_frame, render_tag
+    from frc_vision.corner_homography import corner_homography
+    from frc_vision.profile import measure_edge_points
+    from frc_vision.render import add_noise, compose_frame, make_H, project_all, render_tag
     from frc_vision.tag import generate_tag
-    from frc_vision.tag_edges import tag_edges
     from frc_vision.tag_geometry import TAG_CORNERS_CELLS, C
 
     def corner_error(H: NDArray[float64], H_true: NDArray[float64]) -> float:
@@ -367,8 +378,8 @@ def main() -> None:
         true_corners = project_all(H_true, TAG_CORNERS_CELLS)
         rough_corners = true_corners + rng.normal(0.0, CORNER_NOISE, (4, 2))
 
-        H0 = h0_from_corners(rough_corners)
-        ep = measure_edge_points(noisy_img, edges, H0)
+        H_0 = corner_homography(noisy_img, rough_corners)  # type: ignore
+        ep = measure_edge_points(noisy_img, edges, H_0)
 
         print(
             f"--- {name}: {len(ep.points)} edge points, profile half-width {ep.half_width:.0f} px"
@@ -384,7 +395,7 @@ def main() -> None:
         print(f"  jacobian vs finite differences: max relative gap {rel:.1e}")
 
         # gauss-newton refinement, starting from the svd fit
-        H_gn, report = gauss_newton_homography(ep.points, ep.lines)
+        H_gn, report = _fit_gauss_newton_homography(ep.points, ep.lines)
         rms = ", ".join(f"{float(r):.4f}" for r in report.rms_px)
         print(f"  gauss-newton: {report.iterations} iterations, converged={report.converged}")
         print(f"    rms distance per iteration (px): {rms}")
