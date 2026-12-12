@@ -99,7 +99,7 @@ def find_edge_points(
     samples: NDArray[float64],
     profiles: NDArray[float64],
     n_level: int = 4,
-    min_contrast: float = 40.0,
+    min_contrast: float = 10.0,
 ) -> tuple[NDArray[float64], NDArray[bool_]]:
     """
     finds where each brightness profile crosses halfway between its light and dark levels.
@@ -142,6 +142,7 @@ def find_edge_points(
     points = x0 + frac[..., None] * (x1 - x0)
 
     valid = found & (light - dark > min_contrast)
+
     return points, valid
 
 
