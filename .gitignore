@@ -44,3 +44,5 @@ slides/*.toc
 
 
 *.log
+
+wheels/

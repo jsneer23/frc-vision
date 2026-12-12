@@ -1,5 +1,7 @@
 import os
 
+from numpy.typing import NDArray
+
 os.environ["HF_HUB_OFFLINE"] = "1"
 
 from concurrent.futures import ProcessPoolExecutor
@@ -8,6 +10,7 @@ from typing import Any, Literal, TypedDict, cast
 import cv2
 import numpy as np
 import pandas as pd
+from custom_apriltag_detector import CustomAprilTagDetector
 from datasets import Dataset, load_dataset, logging
 from napa_vision import NapaDetector
 from pupil_apriltags import Detection, Detector
@@ -29,15 +32,19 @@ PV_PIXEL_OFFSET = 0.5
 _data: Dataset | None = None
 _napa = None
 _pv = None
+_eagle_eye = None
 
 # type hints for results dict
-Method = Literal["photonvision", "napa", "inner"]
+Method = Literal["pv", "napa", "eagleeye", "inner"]
 
 
 class Result(TypedDict):
     scenario: str
     method: Method
     err: float
+    dx: float
+    dy: float
+    radial: float
 
 
 # filter function to remove images w/o tags
@@ -51,31 +58,50 @@ def load_data() -> Dataset:
     return data.filter(tag_in_image_filter, input_columns="num_tags")
 
 
+def eagleeye_detect(
+    det: CustomAprilTagDetector, gray: NDArray[np.uint8]
+) -> dict[int, NDArray[np.float64]]:
+    out: dict[int, NDArray[np.float64]] = {}
+    for d in det.run(np.ascontiguousarray(gray)):
+        c = np.asarray(d.corners, dtype=np.float64).reshape(4, 2)
+        out[int(d.tag_id)] = c[PV_ORDER] - PV_PIXEL_OFFSET
+    return out
+
+
 # init worker processes with data and each detector method
 def _init_worker(
     data: Dataset,
 ) -> None:
-    global _data, _napa, _pv
+    global _data, _napa, _pv, _eagle_eye
 
     cv2.setNumThreads(1)
     _data = data
-    _napa = NapaDetector()
+    _napa = NapaDetector(min_tag_px=32)
     _pv = Detector(
         families="tag36h11", quad_decimate=2.0, quad_sigma=0.0, refine_edges=True, nthreads=1
+    )
+    _eagle_eye = CustomAprilTagDetector(
+        "tag36h11",
+        nthreads=1,
+        quad_decimate=2.0,
+        quad_sigma=0.0,
+        refine_edges=1,
+        decode_sharpening=0.25,
     )
 
 
 # process a single frame at index i of the data
 def process_frame(i: int) -> list[Result]:
 
-    if _data is None or _napa is None or _pv is None:
+    if _data is None or _napa is None or _pv is None or _eagle_eye is None:
         raise RuntimeError("call _init_worker() first")
 
     sample = _data[i]
     results: list[Result] = []
 
     # get true corners for each tag id in image
-    all_true_corners = dict(zip(sample["tag_ids"], sample["corners"], strict=True))
+    z = zip(sample["tag_ids"], sample["corners"], strict=True)
+    all_true_corners = {tid: np.asarray(c, dtype=np.float64) for tid, c in z}
 
     # convert image to ndarray
     image = np.asarray(sample["image"], dtype=np.uint8)
@@ -91,9 +117,10 @@ def process_frame(i: int) -> list[Result]:
         # adjust order and coordinate offset
         pv_corners[t.tag_id] = t.corners[PV_ORDER] - PV_PIXEL_OFFSET
 
+    ee_corners: dict[int, NDArray[np.float64]] = eagleeye_detect(_eagle_eye, image)
+
     for tag in _napa.detect(image):
         true_corners = all_true_corners.get(tag.tag_id)
-        pv = pv_corners.get(tag.tag_id)
 
         if true_corners is None:
             continue
@@ -107,16 +134,37 @@ def process_frame(i: int) -> list[Result]:
             inside_H = None
 
         est_corners: dict[Method, Any] = {
-            "photonvision": pv,
+            "pv": pv_corners.get(tag.tag_id),
             "napa": tag.corners,
-            # "outer": project_all(outer_H, TAG_CORNERS_CELLS) if outer_H is not None else None,
+            "eagleeye": ee_corners.get(tag.tag_id),
             "inner": project_all(inside_H, TAG_CORNERS_CELLS) if inside_H is not None else None,
-        }
+        }  # (4,) + = tag looks bigger
+
+        # estimate tag center and compute unit vector from center to each corner
+        outward = true_corners - true_corners.mean(axis=0)
+        outward /= np.linalg.norm(outward, axis=1, keepdims=True)
 
         for key, corners in est_corners.items():
-            if corners is not None and len(corners) > 0:
-                for e in np.linalg.norm(corners - true_corners, axis=1):
-                    results.append({"scenario": sample["scenario"], "method": key, "err": float(e)})
+            if corners is None or len(corners) == 0:
+                continue
+
+            d = corners - true_corners  # (4, 2) signed errors
+            err = np.linalg.norm(d, axis=1)  # (4,) distances
+            # project error measurement onto corner directions to estimate
+            # if tag is consistently too large or small
+            radial = (d * outward).sum(axis=1)  # (4,) + = tag looks bigger
+
+            for k in range(4):
+                results.append(
+                    {
+                        "scenario": str(sample["scenario"]),
+                        "method": key,
+                        "err": float(err[k]),
+                        "dx": float(d[k, 0]),
+                        "dy": float(d[k, 1]),
+                        "radial": float(radial[k]),
+                    }
+                )
 
     return results
 
@@ -139,18 +187,21 @@ def main() -> None:
     df = pd.DataFrame(results)
 
     # set results printing order
-    METHOD_ORDER = ["photonvision", "outer", "napa", "inner"]
+    METHOD_ORDER = ["pv", "napa", "eagleeye", "inner"]
     df["method"] = pd.Categorical(df["method"], categories=METHOD_ORDER, ordered=True)
 
-    summary = df.groupby(["scenario", "method"])["err"].agg(["count", "median", p95, "max"])
+    summary = df.groupby(["scenario", "method"])["err"].agg(["median", p95, "max"])
 
-    overall = df.groupby("method", observed=True)["err"].agg(["count", "median", p95, "max"])
+    overall = df.groupby("method", observed=True)["err"].agg(["median", p95, "max"])
     overall.index = pd.MultiIndex.from_product(
         [["all"], overall.index], names=["scenario", "method"]
     )
     summary = pd.concat([summary, overall])
+    bias = df.groupby(["scenario", "method"], observed=True)[["dx", "dy", "radial"]].mean()
 
-    print(summary.to_string())
+    print(summary.to_string(float_format="{:.3f}".format))
+    print()
+    print(bias.to_string(float_format="{:.4f}".format))
 
 
 if __name__ == "__main__":

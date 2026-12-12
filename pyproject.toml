@@ -12,7 +12,7 @@ dependencies = [
     "ipykernel>=7.4.0",
     "jupyter>=1.1.1",
     "matplotlib>=3.11.2",
-    "napa-vision>=0.5.1",
+    "napa-vision==0.6.2",
     "numpy>=2.5.4",
     "opencv-python>=5.0.0.93",
     "pupil-apriltags>=1.0.4.post11",
@@ -121,8 +121,12 @@ reportUnknownMemberType = "none"
 reportUnknownArgumentType = "none"
 reportUnknownVariableType = "none"
 
+[tool.uv.sources]
+custom-apriltag-detector = { path = "wheels/custom_apriltag_detector-0.1.0-cp313-cp313-macosx_11_0_arm64.whl" }
+
 [dependency-groups]
 dev = [
+    "custom-apriltag-detector ; python_full_version == '3.13.*' and platform_machine == 'arm64' and sys_platform == 'darwin'",
     "jupyter-cache>=1.0.1",
     "ruff>=0.17.6",
 ]
