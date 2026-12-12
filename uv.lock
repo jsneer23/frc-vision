@@ -1644,20 +1644,20 @@ wheels = [
 
 [[package]]
 name = "napa-vision"
-version = "0.5.1"
+version = "0.6.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/0d/47/65ad460295fd32d8e16db4d3ad33f343c0f1c774ea97d5dcaf106ba56e6b/napa_vision-0.5.1.tar.gz", hash = "sha256:9cd6bcf817a3e97ac423222e0a48617242c2b401dd3df58207181dfef89354c5", size = 1503299, upload-time = "2026-10-31T07:18:22.695Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/9a/e8/b970be0920c0f3d7fc45ed826af1ba3a046d835abb5567b3ffea2ffdbc21/napa_vision-0.6.2.tar.gz", hash = "sha256:8e282ea7e93bd3aa822d2ba138053e69a97c60fc5f1549cd5cc12e8909bdea84", size = 1676691, upload-time = "2026-12-04T04:34:05.685Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/86/1a/8a0ff896f48ce92c681335e7c1235e25bfc810eaa052c7959c8969086efa/napa_vision-0.5.1-py3-none-android_24_arm64_v8a.whl", hash = "sha256:c3042689de781f92fd1934c9ce96979f700c0febadbcfaae4b66934271f1b789", size = 1241118, upload-time = "2026-10-31T07:18:11.636Z" },
-    { url = "https://files.pythonhosted.org/packages/58/59/f9e274a16a26c93fe482301902eef7700c09d00e70d8a83f2019334eb31f/napa_vision-0.5.1-py3-none-android_24_x86_64.whl", hash = "sha256:b576043d8846db14a134f370eb8165b16fb8e702f529472b07f271987c8f1ece", size = 1247455, upload-time = "2026-10-31T07:18:13.353Z" },
-    { url = "https://files.pythonhosted.org/packages/82/45/78edcbc299d618afc679438e35d5b38f2a76f469089f9167ded95956c039/napa_vision-0.5.1-py3-none-macosx_10_9_x86_64.whl", hash = "sha256:2e53368f878765addd8d54e80b2a5ce6f6aca9363e85d39a326387aa6e61e792", size = 1246120, upload-time = "2026-10-31T07:18:14.815Z" },
-    { url = "https://files.pythonhosted.org/packages/e1/4c/ad44c2036ee5dc1cae79e65a4ce88ec5550a777ea0f985301844597d0cb1/napa_vision-0.5.1-py3-none-macosx_11_0_arm64.whl", hash = "sha256:71e069405847f7dfd20d29db5a2c8b4a8f095cb1aa2f611000c0902ada12df3a", size = 1250414, upload-time = "2026-10-31T07:18:16.17Z" },
-    { url = "https://files.pythonhosted.org/packages/01/6d/30e8858f824bdb8307edb1794e13fc88f82d370623c80fbd63bbb01f4995/napa_vision-0.5.1-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:3de5cf53b8982ffdf0e11f90b22bfbc7237a88f6d222b3ea545f8e8506244037", size = 1369378, upload-time = "2026-10-31T07:18:17.743Z" },
-    { url = "https://files.pythonhosted.org/packages/61/fe/e3a8fe201741ddc8dc93ac98e3c8470d9aff399e0484cd4644b5e0d8ceab/napa_vision-0.5.1-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:20076d54e1c0a0259dabe1fdf3fa1a5efaca029f877939b790c9a9293bdd5ec5", size = 1384776, upload-time = "2026-10-31T07:18:19.359Z" },
-    { url = "https://files.pythonhosted.org/packages/6a/9f/07a05762d23bb9df28a5dd7a2d563cd2fe92a1c18e74a1de7ae20ff6bdc9/napa_vision-0.5.1-py3-none-win_amd64.whl", hash = "sha256:6d2559bc020a0c24903f70d5787dbf2904ef5688747ee83819ce1f952f264dc6", size = 1300773, upload-time = "2026-10-31T07:18:20.693Z" },
+    { url = "https://files.pythonhosted.org/packages/90/93/513eab5fdeed93c9e1b1baf76596a24ba843cde1674210e6a88bdc53842f/napa_vision-0.6.2-py3-none-android_24_arm64_v8a.whl", hash = "sha256:d4a4d7826466b797c4311aaf7e2f33ecbe08324d015d63bf9befd2d420548357", size = 1387136, upload-time = "2026-12-04T04:33:54.173Z" },
+    { url = "https://files.pythonhosted.org/packages/d7/a3/b2754cbef4305a657f4ec556f7d6c972e1a455c6f3144b26e951417a30a8/napa_vision-0.6.2-py3-none-android_24_x86_64.whl", hash = "sha256:09970bcc39299199dca5057ad0c7a414e62f9f5767e699df2b54528b6152e84e", size = 1412263, upload-time = "2026-12-04T04:33:55.818Z" },
+    { url = "https://files.pythonhosted.org/packages/fb/e7/3cdb2043c37ee99cd06ab14307935c792929224d5bc947f7cee7904673e6/napa_vision-0.6.2-py3-none-macosx_10_9_x86_64.whl", hash = "sha256:5f72869560a78bc07e1bf010a96e253716a2b12b914eb121067ec237832c97c6", size = 1420889, upload-time = "2026-12-04T04:33:57.783Z" },
+    { url = "https://files.pythonhosted.org/packages/4b/2b/bcc39503cc801467b58ab21321463881b5daf01e8191e0a6322cb32f315b/napa_vision-0.6.2-py3-none-macosx_11_0_arm64.whl", hash = "sha256:4e38a2c5173be8e81e1131ab6bc65224a8f452eb59a7e31c3dfb3610b78fb34c", size = 1399355, upload-time = "2026-12-04T04:33:59.293Z" },
+    { url = "https://files.pythonhosted.org/packages/a7/4e/cf6a6c026c1cc81dfbaa758a062c77be86c70b7d242245bbf295ca5fa853/napa_vision-0.6.2-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:e715be272119df442491ddd088f3211bcd07dc70bc51de9005557ce52a0bd97a", size = 1890927, upload-time = "2026-12-04T04:34:00.564Z" },
+    { url = "https://files.pythonhosted.org/packages/59/da/dc7e4ee707c9bb2d23f44c7109e2d0002149d355909278bd44f7b5ef0423/napa_vision-0.6.2-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:b0882da22b3f3a7632c71dad53dae7ea9220bc350479bcc85d8570ab4213c762", size = 2027917, upload-time = "2026-12-04T04:34:02.257Z" },
+    { url = "https://files.pythonhosted.org/packages/4b/40/1c9770ce9f1f07cb52a3e8dc7a67c60089ff0e4ebbd15bc6e97997986f6f/napa_vision-0.6.2-py3-none-win_amd64.whl", hash = "sha256:6909d60c82c44cf2a725ae5917779b0896eb805bd384ed3bc4bdd3fc2748b7c9", size = 1435700, upload-time = "2026-12-04T04:34:03.958Z" },
 ]
 
 [[package]]
