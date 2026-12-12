@@ -19,7 +19,6 @@ def generate_tag(tag_id: int) -> NDArray[np.bool_]:
     """
     cells = cv2.aruco.generateImageMarker(TAG_FAMILY, tag_id, 8, borderBits=1) > 127
     cells = np.pad(cells, 1, constant_values=True)
-    cells = np.rot90(cells, 2)
 
     return cells  # returns a (10, 10) boolean array representing a tag
 
