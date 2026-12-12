@@ -5,7 +5,7 @@ Does fitting every edge beat fitting the 4 outer edges?
 # %%
 import numpy as np
 
-from frc_vision.corner_homography import corner_homography
+from frc_vision.corner_homography import fit_corner_homography
 from frc_vision.inside_edges_homography import (
     _fit_gauss_newton_homography,  # type: ignore
     svd_homography,
@@ -68,7 +68,7 @@ for name, angles, t in POSES:
         side_points, valid = find_edge_points(samples, profiles)
         side_lines, _, _ = fit_sides(side_points, valid)
         outer_corners = intersect_sides(side_lines)
-        H0 = corner_homography(noisy, outer_corners)
+        H0 = fit_corner_homography(noisy, outer_corners)
 
         # step 1 + 2: every edge, joint linear fit
         ep = measure_edge_points(noisy, edges, H0)

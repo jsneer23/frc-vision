@@ -1,12 +1,3 @@
-"""
-homography related functions including:
-
-    make_H - makes a "true" homography matrix for projecting known position onto camera
-    project - projects a point onto the camera given a homography
-    project_all - projects a sequence of points onto the camera
-    dlt - given 4 tag corner points and corresponding image points, computes an estimated homography
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -85,7 +76,7 @@ def corner_turns(corners: NDArray[float64]) -> NDArray[float64]:
     return e[:, 0] * e_next[:, 1] - e[:, 1] * e_next[:, 0]
 
 
-def _fit_corner_homography(corners: NDArray[float64]) -> NDArray[float64]:
+def corner_homography(corners: NDArray[float64]) -> NDArray[float64]:
     """
     initial homography H_0 from 4 image corners, in cell units.
 
@@ -118,11 +109,11 @@ def _fit_corner_homography(corners: NDArray[float64]) -> NDArray[float64]:
     return H_cells
 
 
-def corner_homography(img: Patch, est_corners: NDArray[float64]) -> NDArray[float64]:
+def fit_corner_homography(img: Patch, est_corners: NDArray[float64]) -> NDArray[float64]:
 
     samples, profiles, _ = edge_profiles(img, est_corners)
     side_points, valid = find_edge_points(samples, profiles)
     side_lines, _, _ = fit_sides(side_points, valid)
     outside_corners = intersect_sides(side_lines)
 
-    return _fit_corner_homography(outside_corners)
+    return corner_homography(outside_corners)

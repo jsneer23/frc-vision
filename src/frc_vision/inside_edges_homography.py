@@ -329,7 +329,7 @@ def all_edge_homography(img: Patch, tag_id: int, H_0: NDArray[float64]) -> NDArr
 
 def main() -> None:
 
-    from frc_vision.corner_homography import corner_homography
+    from frc_vision.corner_homography import fit_corner_homography
     from frc_vision.profile import measure_edge_points
     from frc_vision.render import add_noise, compose_frame, make_H, project_all, render_tag
     from frc_vision.tag import generate_tag
@@ -378,7 +378,7 @@ def main() -> None:
         true_corners = project_all(H_true, TAG_CORNERS_CELLS)
         rough_corners = true_corners + rng.normal(0.0, CORNER_NOISE, (4, 2))
 
-        H_0 = corner_homography(noisy_img, rough_corners)  # type: ignore
+        H_0 = fit_corner_homography(noisy_img, rough_corners)
         ep = measure_edge_points(noisy_img, edges, H_0)
 
         print(
@@ -401,7 +401,7 @@ def main() -> None:
         print(f"    rms distance per iteration (px): {rms}")
 
         print("  corner error vs truth (px):")
-        print(f"    H0 (4 noisy corners)  {corner_error(H0, H_true):.4f}")
+        print(f"    H0 (4 noisy corners)  {corner_error(H_0, H_true):.4f}")
         print(
             f"    linear fit            {corner_error(H_lin, H_true):.4f}"
             f"   (rms {np.sqrt(np.mean(d_lin**2)):.4f} px)"
