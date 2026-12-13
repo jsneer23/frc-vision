@@ -202,15 +202,23 @@ def main() -> None:
     summary = summarize(df, ["scenario", "method"])
     overall = summarize(df, ["method"])
 
+    overall.index = pd.MultiIndex.from_product(
+        [["all"], overall.index], names=["scenario", "method"]
+    )
+
+    summary["n_tags"] = summary["n_tags"].astype("Int64")
+    summary = summary[["n_tags", "median", "p95", "max"]]
+
     summary = pd.concat([summary, overall])
     bias = df.groupby(["scenario", "method"], observed=True)[["dx", "dy", "radial"]].mean()
 
-    lines = [
-        summary.to_string(float_format="{:.3f}".format),
-        "",
-        bias.to_string(float_format="{:.4f}".format),
-    ]
-    text = "\n".join(lines)
+    text = "\n".join(
+        [
+            summary.to_string(float_format="{:.3f}".format),
+            "",
+            bias.to_string(float_format="{:.4f}".format),
+        ]
+    )
 
     print(text)
     file = Path(__file__).parent / "benchmark_results.txt"
