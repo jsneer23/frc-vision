@@ -4,6 +4,11 @@ author: "Jack Sneeringer"
 institute: "Mentor, FRC 5507"
 ---
 
+# Homography Basics
+
+## Tag vs Camera Coordinate Systems
+
+
 ```{python}
 #| echo: false
 import sys
@@ -15,39 +20,6 @@ sys.path.insert(0, str(Path.cwd().parent))
 %config InlineBackend.print_figure_kwargs = {"bbox_inches": None}
 LAYOUT = dict(left=0.07, right=0.98, top=0.9, bottom=0.12, wspace=0.25)
 ```
-
-# Motivations
-
-## AI is driving software innovation and reducing vendor lock in
-
-- Quicker software iteration community wide
-  - New NAPA tag detector is a 36x speedup over the existing Decimate 2 detector
-- Possible to reverse engineer and/or custom patch device firmware
-  - e.x. custom camera firmware for better USB bus utilization
-- Easier to port existing code onto different hardware
-  - Photonvision exists only for ARM
-  - CUDA was probably beyond the skill of most (all) high school students
-
-## Hardware landscape is evolving
-
-- Many camera options (Arducam, Thrifty, Swift, etc.)
-- Processor options are wide (Raspberry, Orange, Rubik Pi, Jetson, Limelight, etc.)
-- Hobbyist market for vision systems (including SLAM cameras) has exploded
-- We're anticipating using a 3rd different coprocessor in 4 years
-
-## Motivations
-
-This project has 3 main goals:
-
-1. Understand tag pipeline from end to end
-2. Look for software improvements enabled by faster detection and AI coding skills
-3. Identify bottlenecks that could/should be eliminated by upgrading hardware
-
-# Homography Basics
-
-## Can Translate Between Coordinate Systems Using Change of Basis
-
-## Tag vs Camera Coordinate Systems
 
 ```{python}
 #| echo: false
@@ -64,17 +36,16 @@ plt.show()
 
 ## Standard Camera Intrinsics/Extrinsics Homography Matrix Model
 
-- Pinhole camera model is beyond the scope of this talk
+- Pinhole camera model is beyond the scope of these slides
 - Idea: there exists some homography matrix $H$ that transforms points in the world (or tag) coordinates $(x,y)$ into the image coordinates $(u, v)$ the camera produces
-  - Extrinsics matrix: change of basis from tag coordinate system to image system
-  - Intrinsics matrix: camera calibration information (i.e. focal length)
-
+  - Extrinsics matrix: change of basis from tag coordinate system to camera coordinate system
+  - Intrinsics matrix: projection from camera coordinates onto image
 $$
 \underbrace{K}_{\text{intrinsics}}\,
 \underbrace{[\,r_1\; r_2\; t\,]}_{\text{extrinsics}}
-\begin{bmatrix}X\\Y\\1\end{bmatrix}
+\begin{bmatrix}x\\y\\1\end{bmatrix}
 = \underbrace{H}_{\text{homography}}
-\begin{bmatrix}X\\Y\\1\end{bmatrix}
+\begin{bmatrix}x\\y\\1\end{bmatrix}
 = s\begin{bmatrix}u\\v\\1\end{bmatrix}
 $$
 
@@ -122,12 +93,12 @@ $$
 
 ## Homography equations generate rows for DLT matrix A
 
-- Using four corner points to generate eight equations, construct DLT matrix $A$ (an $8x9$ matrix) such that $Ah = 0$ for our column vector of unknown homography entries $h = (h_{11}, h_{12}, \ldots, h_{33})$. 
-- Clearly $h$ is in the null space of $A$ and the solution is the smallest singular vector of $A$, computed by SVD.
+- Using four corner points to generate eight equations, construct DLT matrix $A$ (an $8 \times 9$ matrix) such that $Ah = 0$ for our column vector of unknown homography entries $h = (h_{11}, h_{12}, \ldots, h_{33})$. 
+- Clearly $h$ is in the null space of $A$ and the solution is the smallest right singular vector of $A$, computed by SVD.
 
 # Tag Fitting Improvement
 
-## April Tags Contain Many More Corners Than We Currently Use
+## Idea: April Tags Contain Many More Corners Than We Currently Use
 
 ```{python}
 #| echo: false
@@ -140,7 +111,7 @@ fig.subplots_adjust(**LAYOUT)
 plt.show()
 ```
 
-## 35% Improvement Over 4 Corner when ~N(0, 0.1px) Noise Added
+## Significant Improvement Over 4 Corner when ~N(0, 0.1px) Noise Added
 
 ```{python}
 #| echo: false
@@ -198,15 +169,16 @@ print(r"\end{tikzpicture}")
 print("```")
 ```
 
-## Lots of Reasons to be Skeptical of Last Result
+## Some Reasons to be Skeptical of Last Result
 
 - Principle is good: more points for estimation improves fit
-- Existing outside corner estimates are already summary information from sampling many image points
-- Assumes corner points individually estimated
-  - there are 49 possible internal corners but only 7+7=14 "lines" of information
-  - fitting by points double counts some lines
+- Existing outside corner estimates are already summary information from sampling many image points so there may not be tons of room for improvement
+- Assumes internal corner points individually estimated
+  - There are 49 possible internal corners but only 7+7=14 "lines" of information
+  - Fitting points by line intersections counts some lines more than others
 - Assumes estimates share no uniform bias
-  - not true if tag is near perfectly vertical in the image frame or if there is motion blur
+  - Not true if edges are lined up perfectly with pixel grid in the image frame
+  - Not true when estimated line biases more than one corner point
 
 ## Corner Points Already Computed With Edge Profiling
 
@@ -220,7 +192,7 @@ plot_profiles(ax_img, ax_prof)
 plt.show()
 ```
 
-## Existing Total Least Squares Fit Removes Nearly All Noise
+## Existing Total Least Squares Fit Is Already Quite Accurate
 
 ```{python}
 #| echo: false
@@ -234,11 +206,11 @@ plt.show()
 
 ## Idea: Fit New DLT matrix on Every Edge Profile Point
 
-- A few ways to attack this problem, but some are less optimal
-  - No reason to calculate internal points, because they contain duplicate knowledge
-  - Could fit 7x7 grid of lines but it will disguise which lines have more edge points
-- Idea: what if we fit a DLT matrix A with many edge profile points instead of a corner point
-  - Jointly fits all data points without an intermediate step
+- Some issues with computing internal corner points from line estimates
+  - Many points use same line fits so they contain duplicate knowledge
+  - Depending on the tag id some lines have more visible edges to profile
+- Idea: what if we fit a DLT matrix A with many edge profile points instead of precomputed corner points
+  - Jointly fits all data without an intermediate step
   - Can still be solved with SVD
 
 
@@ -272,7 +244,7 @@ plt.show()
 
 ## Can't Solve Same System of Equations As Before
 
-- A profile along a vertical edge in the image gives you one estimate $(u_i, v_i)$ for a coordinate on the edge $X=k$ in the image frame
+- A profile along a vertical edge in the image gives you one estimate $(u_i, v_i)$ for a coordinate on the edge $X=k$ projected into the image frame
 - Profile says nothing about how far up/down the point $(u_i, v_i)$ is in the tag coordinate system
   - i.e. no corresponding $Y$ value
 - Now we have three known quantities: $(u_i, v_i)$ and $X=k$ to build DLT equation
@@ -314,25 +286,26 @@ $$
 $$
 \|Ag\|^2 = \sum_k (l_k^Tp_k)^2
 $$
-- Recall formula for distance from point $(x, y)$ to line $L = (A, B, C)$:
+- Recall general formula for distance from point $(x, y)$ to line $L = (A, B, C)$:
 $$
-d = \frac{A * x + B * y + C}{\sqrt{A^2 + B^2}} = \frac{l^Tp}{\|(l_1,l_2)\|}
+d = \frac{Ax + By + C}{\sqrt{A^2 + B^2}} = \frac{l^Tp}{\|(l_1,l_2)\|}
 $$
 - Minimizing sum of square distances is non linear in $G$
 $$
 \sum_k d_k^2 = \sum_k \left( \frac{l_k^Tp_k}{\|((l_k)_1,(l_k)_2)\|} \right)^2
 $$
+- Notice each SVD row is missing $\|((l_k)_1,(l_k)_2)\|$ term, which causes the SVD to weight some tag lines more than others based on their perspective
 
 ## Forced to Minimize Distance Directly With Gauss-Newton
 
-- Linearize distance formula where $\theta = [g_{11}, \ldots, g_{32}]$ and $\nabla_g$ is a $1 \times 8$ vector (with $g_{33}$ fixed at $1$)
+- Linearize distance formula where $\theta = [g_{11}, \ldots, g_{32}]$ and $\nabla_\theta$ is a $1 \times 8$ vector (with $g_{33}$ fixed at $1$)
 $$
-d_i(\theta + \delta) \approx d_i(\theta) + \nabla_g\ d_i \cdot \delta
+d_i(\theta + \delta) \approx d_i(\theta) + \nabla_\theta\ d_i \cdot \delta
 $$
 
 - Vectorize formula by stacking all profile points so that $d$ is $K \times 1$ and $J$ is $K \times 8$
 $$
-d =(\theta + \delta) = d + J\delta
+d(\theta + \delta) \approx d + J\delta
 $$
 
 - Find $\delta$ to minimize $\|d + J\delta\|^2$
@@ -340,8 +313,58 @@ $$
 \delta = -(J^TJ)^{-1}J^Td
 $$
 
-- Repeat iterative update step $\theta \leftarrow \theta + \delta$ until convergence
+- Beginning with $H_0$ from detector repeat iterative update step $\theta \leftarrow \theta + \delta$ until convergence
 
+## Derivative Calculations for Jacobian
+
+- Equation for distance from estimated point $p$ to its image line $l = G^TL$:
+$$
+d = \dfrac{f}{n}, \quad f = l^Tp, \quad n = \sqrt{l_1^2 + l_2^2}, \quad m_k = \dfrac{l_k}{n}\ (m_3 = 0)
+$$
+- Easiest to compute two partials. First $\frac{\partial d}{\partial l_k}$
+$$
+\frac{\partial f}{\partial l_k} = p_k, \qquad
+\frac{\partial n}{\partial l_k} = m_k
+\quad\Rightarrow\quad
+\frac{\partial d}{\partial l_k} = \frac{p_k\, n - f\, m_k}{n^2} = \frac{p_k - d\, m_k}{n}
+$$
+- Then given $l_k = g_{1k}L_1 + g_{2k}L_2 + g_{3k}L_3$ compute $\frac{\partial l_k}{\partial g_{jk}}$ 
+$$
+\frac{\partial l_k}{\partial g_{jk}} = L_j
+\quad\Rightarrow\quad
+\frac{\partial d}{\partial g_{jk}} = \frac{\partial d}{\partial l_k}\,\frac{\partial l_k}{\partial g_{jk}} = \frac{L_j\,(p_k - d\, m_k)}{n}
+$$
+
+## Overexposure Correction With Edge Bias Term
+
+- Overexposure clips white to 255, so every edge estimate gets shifted towards black side
+- Model every estimated edge point with a shift by the same unknown distance $b$ towards black
+$$
+r = d - b\,(m^Tu), \qquad m^Tu = \pm 1
+$$
+  - $u$: profile direction (white $\to$ black)
+  - $m$ is unit normal vector of the tag line in the image
+  - $m^Tu$ says which side of the line is dark
+- This adds one unknown to $\theta = [g_{11}, \ldots, g_{32},\, b]$ and one column in $J$: $\dfrac{\partial r}{\partial b} = -m^Tu$
+- Fitting bias shift is separable from fitting $H$
+  - Interior edges have black on different sides, so a shift toward black moves some edges in and some out (no homography does that)
+
+## Edge Bias Penalty Term
+
+- Idea: (from Eagle Eye) add a penalty term to sum of squared residuals to pull $b$ towards zero
+$$
+\text{cost} = \sum_k r_k^2 + \left(\sqrt{\lambda K}\ b\right)^2
+$$
+
+- Adds one extra row to the Jacobian to make it $(K+1) \times 9$
+$$
+J_{K+1} = \left[0, \ldots, 0, \sqrt{\lambda K}\right]
+$$
+
+- $K$ term keeps penalty size relative to the data the same no matter how many edge profiles are used
+- Weak prior $\lambda = 10^{-3}$ keeps $b \approx 0$ when fit can't determine $b$ but only shrinks $b$ by $0.1\%$ otherwise
+
+<!--
 # Pipeline Exploration
 
 ## Our 2026 Tag Pipeline
@@ -392,11 +415,39 @@ $$
 
 ## Limitations
 
-```{=html}
-<!-- 
     how much data is getting per image? per second?
     how much data is the bus capable of transmitting?
     how long does it take to decode the image?
     how long does it take to find the robot pose and publish to network tables?
+
+
+
+
+    <!--
+# Motivations
+
+## AI is driving software innovation and reducing vendor lock in
+
+- Quicker software iteration community wide
+  - New NAPA tag detector is a 36x speedup over the existing Decimate 2 detector
+- Possible to reverse engineer and/or custom patch device firmware
+  - e.x. custom camera firmware for better USB bus utilization
+- Easier to port existing code onto different hardware
+  - Photonvision exists only for ARM
+  - CUDA was probably beyond the skill of most (all) high school students
+
+## Hardware landscape is evolving
+
+- Many camera options (Arducam, Thrifty, Swift, etc.)
+- Processor options are wide (Raspberry, Orange, Rubik Pi, Jetson, Limelight, etc.)
+- Hobbyist market for vision systems (including SLAM cameras) has exploded
+- We're anticipating using a 3rd different coprocessor in 4 years
+
+## Motivations
+
+This project has 3 main goals:
+
+1. Understand tag pipeline from end to end
+2. Look for software improvements enabled by faster detection and AI coding skills
+3. Identify bottlenecks that could/should be eliminated by upgrading hardware
 -->
-```
