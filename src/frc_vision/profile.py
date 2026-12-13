@@ -371,6 +371,7 @@ class EdgePoints:
     """edge points measured in the image, each with the tag line it lies on."""
 
     points: NDArray[float64]  # (K, 2) px: where each profile crossed its edge
+    dirs: NDArray[float64]  # (K, 2) unit profile direction of each point, white -> black
     lines: NDArray[float64]  # (K, 3) tag line (cells) each point lies on: L . (X, Y, 1) = 0
     seg: NDArray[np.intp]  # (K,) index into the TagEdges segments
     half_width: float  # profile half-width used for this frame, px
@@ -412,6 +413,7 @@ def measure_edge_points(
     seg = geom.seg[keep][valid]
     return EdgePoints(
         points=points[valid],
+        dirs=geom.dirs[keep][valid],
         lines=edges.line[seg],
         seg=seg,
         half_width=hw,

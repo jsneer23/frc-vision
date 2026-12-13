@@ -1,0 +1,144 @@
+                             median   p95    max  n_tags
+(blur, pv)                    0.034 0.101  0.265     282
+(blur, eagleeye)              0.046 0.140  0.323     282
+(blur, napa)                  0.011 0.040  0.317     282
+(blur, inner)                 0.006 0.022  0.073     282
+(busy-background, pv)         0.053 0.159  0.364     286
+(busy-background, eagleeye)   0.023 0.056  0.118     286
+(busy-background, napa)       0.007 0.030  0.167     286
+(busy-background, inner)      0.004 0.022  0.185     286
+(dark-background, pv)         0.057 0.173  0.450     308
+(dark-background, eagleeye)   0.022 0.056  0.123     308
+(dark-background, napa)       0.008 0.033  0.130     308
+(dark-background, inner)      0.005 0.027  0.110     308
+(frame-edge, pv)              0.056 0.160  0.331     295
+(frame-edge, eagleeye)        0.022 0.056  0.120     295
+(frame-edge, napa)            0.007 0.037  0.088     295
+(frame-edge, inner)           0.004 0.022  0.114     295
+(jpeg, pv)                    0.055 0.145  0.296     304
+(jpeg, eagleeye)              0.035 0.082  0.150     304
+(jpeg, napa)                  0.018 0.049  0.109     304
+(jpeg, inner)                 0.009 0.029  0.129     304
+(large-tags, pv)              0.032 0.132  0.224     150
+(large-tags, eagleeye)        0.023 0.053  0.105     150
+(large-tags, napa)            0.007 0.032  0.097     150
+(large-tags, inner)           0.002 0.012  0.055     150
+(low-contrast, pv)            0.055 0.169  0.320     291
+(low-contrast, eagleeye)      0.028 0.062  0.129     309
+(low-contrast, napa)          0.011 0.035  0.115     309
+(low-contrast, inner)         0.006 0.019  0.141     309
+(many-tags, pv)               0.056 0.166  0.320     906
+(many-tags, eagleeye)         0.021 0.053  0.151     906
+(many-tags, napa)             0.007 0.037  0.179     906
+(many-tags, inner)            0.004 0.022  0.150     906
+(motion-blur, pv)             0.052 0.234  1.502     296
+(motion-blur, eagleeye)       0.175 1.171  2.967     299
+(motion-blur, napa)           0.010 0.076  0.678     299
+(motion-blur, inner)          0.019 0.113  0.625     299
+(noise, pv)                   0.059 0.168  0.297     314
+(noise, eagleeye)             0.040 0.098  0.164     314
+(noise, napa)                 0.019 0.056  0.134     314
+(noise, inner)                0.009 0.033  0.146     314
+(noise-free, pv)              0.052 0.159  0.328     310
+(noise-free, eagleeye)        0.020 0.055  0.107     310
+(noise-free, napa)            0.006 0.026  0.124     310
+(noise-free, inner)           0.003 0.019  0.121     310
+(one-tag, pv)                 0.053 0.155  0.343     150
+(one-tag, eagleeye)           0.022 0.052  0.152     150
+(one-tag, napa)               0.007 0.027  0.127     150
+(one-tag, inner)              0.004 0.015  0.104     150
+(overexposed, pv)             0.269 0.445  0.747     312
+(overexposed, eagleeye)       0.058 0.145  0.259     312
+(overexposed, napa)           0.058 0.312  0.420     312
+(overexposed, inner)          0.006 0.043  0.240     312
+(small-tags, pv)              0.063 0.182  0.320     373
+(small-tags, eagleeye)        0.021 0.057  0.106     373
+(small-tags, napa)            0.014 0.058  0.170     373
+(small-tags, inner)           0.009 0.050  0.174     373
+(steep-angle, pv)             0.060 0.172  0.347     317
+(steep-angle, eagleeye)       0.024 0.061 15.821     315
+(steep-angle, napa)           0.008 0.039  0.216     317
+(steep-angle, inner)          0.006 0.025  0.191     317
+(underexposed, pv)            0.065 0.169  0.262     304
+(underexposed, eagleeye)      0.040 0.096  0.160     304
+(underexposed, napa)          0.020 0.057  0.165     304
+(underexposed, inner)         0.009 0.028  0.126     304
+(uneven-light, pv)            0.055 0.161  0.345     302
+(uneven-light, eagleeye)      0.023 0.057  0.102     302
+(uneven-light, napa)          0.008 0.028  0.115     302
+(uneven-light, inner)         0.005 0.018  0.105     302
+pv                            0.058 0.222  1.502    5500
+eagleeye                      0.027 0.109 15.821    5519
+napa                          0.010 0.059  0.678    5521
+inner                         0.006 0.033  0.625    5521
+
+                              dx      dy  radial
+scenario        method                          
+blur            pv       -0.0061 -0.0064 -0.0006
+                eagleeye  0.0002  0.0005 -0.0014
+                napa      0.0003  0.0002 -0.0011
+                inner     0.0003 -0.0000 -0.0003
+busy-background pv        0.0022 -0.0001  0.0009
+                eagleeye -0.0004 -0.0001  0.0002
+                napa     -0.0000 -0.0001  0.0004
+                inner    -0.0003 -0.0000  0.0001
+dark-background pv       -0.0002  0.0004  0.0001
+                eagleeye -0.0002  0.0004 -0.0002
+                napa     -0.0001  0.0006  0.0003
+                inner    -0.0000  0.0002 -0.0001
+frame-edge      pv        0.0006 -0.0010  0.0007
+                eagleeye -0.0004  0.0004 -0.0000
+                napa      0.0001  0.0000  0.0000
+                inner     0.0000 -0.0001  0.0004
+jpeg            pv       -0.0016 -0.0023  0.0007
+                eagleeye -0.0023 -0.0013 -0.0008
+                napa      0.0007 -0.0001 -0.0006
+                inner     0.0002 -0.0005  0.0003
+large-tags      pv       -0.0008 -0.0014 -0.0028
+                eagleeye -0.0010 -0.0011  0.0007
+                napa     -0.0000 -0.0003  0.0005
+                inner     0.0001  0.0001  0.0003
+low-contrast    pv       -0.0036 -0.0004  0.0012
+                eagleeye -0.0007 -0.0005  0.0005
+                napa      0.0002 -0.0000  0.0000
+                inner     0.0002  0.0000  0.0006
+many-tags       pv        0.0007 -0.0008 -0.0002
+                eagleeye  0.0001  0.0000 -0.0004
+                napa      0.0002  0.0001 -0.0000
+                inner     0.0001 -0.0001 -0.0002
+motion-blur     pv       -0.0056 -0.0046  0.0042
+                eagleeye  0.0130 -0.0045 -0.0149
+                napa     -0.0004  0.0001  0.0029
+                inner    -0.0000 -0.0005  0.0020
+noise           pv       -0.0018 -0.0011 -0.0005
+                eagleeye  0.0024  0.0013 -0.0013
+                napa      0.0000  0.0007 -0.0022
+                inner     0.0003  0.0002 -0.0001
+noise-free      pv       -0.0009  0.0000 -0.0003
+                eagleeye  0.0005  0.0004 -0.0000
+                napa      0.0001 -0.0001 -0.0001
+                inner     0.0000  0.0000 -0.0000
+one-tag         pv       -0.0024 -0.0017 -0.0010
+                eagleeye  0.0002  0.0005  0.0001
+                napa      0.0001 -0.0001  0.0000
+                inner    -0.0003 -0.0002  0.0000
+overexposed     pv       -0.0028 -0.0010 -0.2627
+                eagleeye  0.0001  0.0000  0.0007
+                napa      0.0004  0.0002 -0.0705
+                inner    -0.0002 -0.0001  0.0001
+small-tags      pv       -0.0042 -0.0032 -0.0007
+                eagleeye  0.0001 -0.0001 -0.0003
+                napa     -0.0004 -0.0008 -0.0004
+                inner    -0.0004  0.0002 -0.0002
+steep-angle     pv       -0.0012  0.0002 -0.0006
+                eagleeye -0.0014 -0.0116 -0.0094
+                napa      0.0003  0.0002 -0.0001
+                inner     0.0005  0.0003  0.0000
+underexposed    pv       -0.0043 -0.0038  0.0021
+                eagleeye -0.0005 -0.0002  0.0013
+                napa      0.0004  0.0005 -0.0001
+                inner    -0.0000 -0.0000 -0.0000
+uneven-light    pv       -0.0016 -0.0005 -0.0003
+                eagleeye -0.0002  0.0004 -0.0002
+                napa      0.0001 -0.0001 -0.0009
+                inner    -0.0001 -0.0001 -0.0006

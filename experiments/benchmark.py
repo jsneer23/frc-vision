@@ -76,7 +76,7 @@ def _init_worker(
 
     cv2.setNumThreads(1)
     _data = data
-    _napa = NapaDetector(min_tag_px=32)
+    _napa = NapaDetector(min_tag_px=16)
     _pv = Detector(
         families="tag36h11", quad_decimate=2.0, quad_sigma=0.0, refine_edges=True, nthreads=1
     )
@@ -169,7 +169,19 @@ def process_frame(i: int) -> list[Result]:
     return results
 
 
+def p95(s: pd.Series) -> float:
+    return float(s.quantile(0.95))
+
+
+def summarize(df: pd.DataFrame, keys: list[str]) -> pd.DataFrame:
+    s = df.groupby(keys, observed=True)["err"].agg(["count", "median", p95, "max"])
+    s["n_tags"] = s["count"] // 4
+    return s.drop(columns="count")
+
+
 def main() -> None:
+
+    from pathlib import Path
 
     data = load_data()
     n = len(data)
@@ -181,27 +193,28 @@ def main() -> None:
         for r in ex.map(process_frame, range(n), chunksize=16):
             results.extend(r)
 
-    def p95(s: pd.Series) -> float:
-        return float(s.quantile(0.95))
-
     df = pd.DataFrame(results)
 
     # set results printing order
-    METHOD_ORDER = ["pv", "napa", "eagleeye", "inner"]
+    METHOD_ORDER = ["pv", "eagleeye", "napa", "inner"]
     df["method"] = pd.Categorical(df["method"], categories=METHOD_ORDER, ordered=True)
 
-    summary = df.groupby(["scenario", "method"])["err"].agg(["median", p95, "max"])
+    summary = summarize(df, ["scenario", "method"])
+    overall = summarize(df, ["method"])
 
-    overall = df.groupby("method", observed=True)["err"].agg(["median", p95, "max"])
-    overall.index = pd.MultiIndex.from_product(
-        [["all"], overall.index], names=["scenario", "method"]
-    )
     summary = pd.concat([summary, overall])
     bias = df.groupby(["scenario", "method"], observed=True)[["dx", "dy", "radial"]].mean()
 
-    print(summary.to_string(float_format="{:.3f}".format))
-    print()
-    print(bias.to_string(float_format="{:.4f}".format))
+    lines = [
+        summary.to_string(float_format="{:.3f}".format),
+        "",
+        bias.to_string(float_format="{:.4f}".format),
+    ]
+    text = "\n".join(lines)
+
+    print(text)
+    file = Path(__file__).parent / "benchmark_results.txt"
+    Path(file).write_text(text + "\n")
 
 
 if __name__ == "__main__":

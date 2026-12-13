@@ -77,7 +77,7 @@ lets compute the detivative of d. recalling that l = (G^TL), that l_1 and l_2 ar
 two components of l, and that g_jk is the jk entry of G, there are two partials: ∂d/∂l_k and
 ∂l_k/∂g_jk.
 
-begin with irst partial. set d = f(x) / g(x) where f(x) = l^Tp and g(x) = |(l_1, l_2)| =
+begin with first partial. set d = f(x) / g(x) where f(x) = l^Tp and g(x) = |(l_1, l_2)| =
 (l_1^2 + l_2^2)^(1/2). for ease of notation let g(x) = n.
 
 ∂f/∂l_k = p_k (the kth coordinate of image point p)
@@ -85,7 +85,7 @@ begin with irst partial. set d = f(x) / g(x) where f(x) = l^Tp and g(x) = |(l_1,
 
 apply the quotient rule where d = l^Tp / n like before and m_k = l_k / n
 
-∂d/∂l_k = (p_k * n - l^Tp * l_k / n) ^ n^2
+∂d/∂l_k = (p_k * n - l^Tp * l_k / n) / n^2
         = (p_k - d m_k) / n
 
 now for the second partial ∂l_k/∂g_jk. each entry of l = G^TL is
@@ -228,11 +228,53 @@ def perpendicular_residuals(
     return lTp / norm
 
 
+def image_edge_normal_polarity(
+    G: NDArray[float64], lines: NDArray[float64], dirs: NDArray[float64]
+) -> NDArray[float64]:
+    """
+    m^Tu per point: +1 or -1, which side of its line is black (in the image).
+
+    G: (3, 3) pixels -> cells homograpy (i.e. H^-1)
+    lines: (K, 3) tag line of each point
+    dirs: (K, 2) unit profile direction of each point, white -> black
+
+    returns (K, ) cell color direction of edge normal (+1 points towards black, -1 towards wite)
+    """
+    # compute normal of each tag line in image
+    l = lines @ G  # noqa: E741
+    m = l[:, :2] / np.linalg.norm(l[:, :2], axis=1, keepdims=True)
+
+    # return dot product with dirs to yield approx +/- 1
+    # (dot product of unit vectors returns angle theta between them)
+    return np.einsum("ij,ij->i", m, dirs)
+
+
+def biased_residuals(
+    G: NDArray[float64],
+    p: NDArray[float64],
+    lines: NDArray[float64],
+    dirs: NDArray[float64],
+    b: float,
+) -> NDArray[float64]:
+    """
+    bias each residual b pixels away from black side towards white side of edge
+
+    G: (3, 3) pixels -> cells (any scale)
+    p: (K, 3) homogeneous image points (third entry 1)
+    lines: (K, 3) tag line of each point
+    dirs: (K, 2) unit profile direction of each point, white -> black
+    b: shared edge shift toward the black side, in the units of p
+
+    returns (K, ) vector of residuals perpendicular to image line
+    """
+    return perpendicular_residuals(G, p, lines) - b * image_edge_normal_polarity(G, lines, dirs)
+
+
 def jacobian(G: NDArray[float64], p: NDArray[float64], lines: NDArray[float64]) -> NDArray[float64]:
     """
     ∂d/∂g_jk = L_j * (p_k - d m_k) / n
     l = G^TL = img_lines
-    d = l^Tp
+    d = l^Tp / n
     m = (l_1, l_2, 0) / n
     n = |(l_1, l_2)|
     """
@@ -249,14 +291,18 @@ class GaussNewtonReport:
     rms_px: tuple[float, ...]  # RMS distance (px) of the start, then after each iteration
     iterations: int  # steps taken
     converged: bool  # the last step was below tol (or no step could improve the fit)
+    bias_px: float = 0.0  # fitted shift of every edge toward its black side, px
 
 
 def _fit_gauss_newton_homography(
     points: NDArray[float64],
     lines: NDArray[float64],
+    *,
     H_init: NDArray[float64] | None = None,
     max_iter: int = 10,
     tol: float = 1e-10,
+    dirs: NDArray[float64] | None = None,
+    bias_prior: float = 1e-3,
 ) -> tuple[NDArray[float64], GaussNewtonReport]:
     """
     gauss-newton fit of the homography: minimizes the sum of squared perpendicular pixel
@@ -267,6 +313,8 @@ def _fit_gauss_newton_homography(
     H_init: starting homography (cells -> pixels); None starts from the svd fit
     max_iter: most Gauss-Newton steps to take
     tol: stop when a step changes the parameters by less than this (relative)
+    dirs:
+    bias_prior:
 
     returns (H, report): H normalized so H[2, 2] = 1.
     """
@@ -283,7 +331,15 @@ def _fit_gauss_newton_homography(
         G_norm = np.linalg.inv(H_init) @ np.linalg.inv(T)
     G_norm = G_norm / G_norm[2, 2]
 
-    d = perpendicular_residuals(G_norm, p, lines)
+    b = 0.0
+    w = np.sqrt(bias_prior * len(points))  # weight of the prior row
+
+    def residuals(G: NDArray[float64], b: float) -> NDArray[float64]:
+        if dirs is not None:
+            return biased_residuals(G, p, lines, dirs, b)
+        return perpendicular_residuals(G, p, lines)
+
+    d = residuals(G_norm, b)
     cost = float(d @ d)
     rms = [np.sqrt(cost / len(d)) / scale]
     converged = False
@@ -293,36 +349,47 @@ def _fit_gauss_newton_homography(
         # linearize: d(theta + delta) ~ d + J delta, and solve min |d + J delta| for delta.
         # the last column (G'[2, 2]) is dropped because that entry is fixed at 1
         J = jacobian(G_norm, p, lines)[:, :8]
-        step = np.linalg.lstsq(J, -d, rcond=None)[0]
+
+        r = d  # residual vector
+        if dirs is not None:
+            # bias column: d(residual)/db = -polarity
+            J = np.column_stack((J, -image_edge_normal_polarity(G_norm, lines, dirs)))  # pyright: ignore[reportConstantRedefinition]
+            J = np.vstack((J, np.append(np.zeros(8), w)))  # pyright: ignore[reportConstantRedefinition]
+            r = np.append(d, w * b)
+        step = np.linalg.lstsq(J, -r, rcond=None)[0]
 
         # take the step, halving it while it makes the fit worse. starting from the linear fit
         # this almost never triggers; it is a safety net for poor starting points
         for _ in range(20):
-            G_try = G_norm + np.append(step, 0.0).reshape(3, 3)
-            d_try = perpendicular_residuals(G_try, p, lines)
-            cost_try = float(d_try @ d_try)
+            G_try = G_norm + np.append(step[:8], 0.0).reshape(3, 3)
+            b_try = b + float(step[8]) if dirs is not None else 0.0
+            d_try = residuals(G_try, b_try)
+            cost_try = float(d_try @ d_try) + (w * b_try) ** 2
             if cost_try <= cost:
                 break
             step = step / 2
+        # if for loop completes (never breaks)
         else:
             converged = True  # no step improves the fit: already at the minimum
             break
 
-        G_norm, d, cost = G_try, d_try, cost_try
-        rms.append(np.sqrt(cost / len(d)) / scale)
+        G_norm, b, d, cost = G_try, b_try, d_try, cost_try
+        rms.append(np.sqrt(float(d @ d) / len(d)) / scale)
         if np.linalg.norm(step) < tol * (1.0 + np.linalg.norm(G_norm)):
             converged = True
             break
 
     H = np.linalg.inv(G_norm @ T)
-    report = GaussNewtonReport(rms_px=tuple(rms), iterations=iterations, converged=converged)
+    report = GaussNewtonReport(
+        rms_px=tuple(rms), iterations=iterations, converged=converged, bias_px=b / scale
+    )
     return H / H[2, 2], report
 
 
 def all_edge_homography(img: Patch, tag_id: int, H_0: NDArray[float64]) -> NDArray[float64]:
     edges = tag_edges(tag_id)
     ep = measure_edge_points(img, edges, H_0)
-    homography, _ = _fit_gauss_newton_homography(ep.points, ep.lines)
+    homography, _ = _fit_gauss_newton_homography(ep.points, ep.lines, H_init=H_0, dirs=ep.dirs)
 
     return homography
 
